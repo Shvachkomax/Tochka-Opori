@@ -51,12 +51,20 @@ export default function GuidedTour({
       }
       const r = el.getBoundingClientRect();
       const panel = el.closest(containerSelector)?.getBoundingClientRect() || r;
-      const width = Math.min(354, window.innerWidth - 24);
-      const height = Math.min(dialogRef.current?.getBoundingClientRect().height || 300, window.innerHeight - 24);
+      const visualViewport = window.visualViewport;
+      const viewportWidth = visualViewport?.width || window.innerWidth;
+      const viewportHeight = visualViewport?.height || window.innerHeight;
+      const viewportLeft = visualViewport?.offsetLeft || 0;
+      const viewportTop = visualViewport?.offsetTop || 0;
+      const viewportRight = viewportLeft + viewportWidth;
+      const viewportBottom = viewportTop + viewportHeight;
+      const width = Math.min(354, viewportWidth - 24);
+      const height = Math.min(dialogRef.current?.getBoundingClientRect().height || 300, viewportHeight - 24);
       const gutter = 16;
       if (mobileSpacer) {
-        const spacerRect = mobileSpacer.getBoundingClientRect();
-        const top = window.scrollY + spacerRect.top + Math.max(10, (spacerRect.height - height) / 2);
+        const spacerHeight = Math.ceil(height + 24);
+        mobileSpacer.style.height = `${spacerHeight}px`;
+        mobileSpacer.style.flexBasis = `${spacerHeight}px`;
         setPosition({
           highlight: {
             top: Math.max(0, r.top - 7),
@@ -65,10 +73,11 @@ export default function GuidedTour({
             height: Math.max(1, r.height + 14),
           },
           popStyle: {
-            position: "absolute",
-            top,
-            left: Math.max(12, (window.innerWidth - width) / 2),
+            position: "fixed",
+            top: viewportTop + 12,
+            left: viewportLeft + Math.max(12, (viewportWidth - width) / 2),
             bottom: "auto",
+            maxHeight: Math.max(160, Math.min(320, viewportHeight * 0.42)),
             boxSizing: "border-box",
           },
           side: "top",
@@ -86,9 +95,9 @@ export default function GuidedTour({
         const overlapHeight = Math.max(0, Math.min(candidateTop + height, rect.bottom) - Math.max(candidateTop, rect.top));
         return total + overlapWidth * overlapHeight;
       }, 0);
-      const topCandidate = 12;
-      const bottomCandidate = Math.max(12, window.innerHeight - height - 12);
-      const clampTop = (value) => Math.min(Math.max(12, value), bottomCandidate);
+      const topCandidate = viewportTop + 12;
+      const bottomCandidate = Math.max(viewportTop + 12, viewportBottom - height - 12);
+      const clampTop = (value) => Math.min(Math.max(viewportTop + 12, value), bottomCandidate);
       const sampledTops = [];
       for (let candidate = topCandidate; candidate <= bottomCandidate; candidate += 64) sampledTops.push(candidate);
       const controlEdgeCandidates = interactiveRects.flatMap((rect) => [
@@ -104,9 +113,9 @@ export default function GuidedTour({
         bottomCandidate,
       ])];
       const sideOptions = [
-        ...(rightX + width + 12 <= window.innerWidth ? [{ side: "right", left: rightX }] : []),
-        ...(leftX >= 12 ? [{ side: "left", left: leftX }] : []),
-        { side: "top", left: Math.max(12, window.innerWidth - width - 12) },
+        ...(rightX + width + 12 <= viewportRight ? [{ side: "right", left: rightX }] : []),
+        ...(leftX >= viewportLeft + 12 ? [{ side: "left", left: leftX }] : []),
+        { side: "top", left: Math.max(viewportLeft + 12, viewportRight - width - 12) },
       ];
       const placements = sideOptions.map((option) => {
         const top = verticalCandidates.reduce((best, candidate) =>
@@ -140,6 +149,8 @@ export default function GuidedTour({
     update();
     window.addEventListener("resize", update);
     window.addEventListener("scroll", update, true);
+    window.visualViewport?.addEventListener("resize", update);
+    window.visualViewport?.addEventListener("scroll", update);
     const observer = typeof MutationObserver === "undefined" ? null : new MutationObserver(update);
     if (observer && document.body) observer.observe(document.body, { childList: true, subtree: true });
     const resizeObserver = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(update);
@@ -154,6 +165,8 @@ export default function GuidedTour({
       cancelAnimationFrame(frame);
       window.removeEventListener("resize", update);
       window.removeEventListener("scroll", update, true);
+      window.visualViewport?.removeEventListener("resize", update);
+      window.visualViewport?.removeEventListener("scroll", update);
       observer?.disconnect();
       resizeObserver?.disconnect();
       document.removeEventListener("keydown", onKey);

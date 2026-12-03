@@ -1,0 +1,109 @@
+.specialist-page {
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  min-height: 100vh;
+  min-height: 100dvh;
+  padding: 32px;
+  overflow-x: hidden;
+  overflow-x: clip;
+}
+
+.specialist-page-content,
+.specialist-card,
+.specialist-context-card,
+.specialist-module-grid,
+.specialist-workspace-nav,
+.specialist-practice-wrap {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.specialist-option-label,
+.specialist-module-button {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  word-break: normal;
+  hyphens: auto;
+}
+
+@media (max-width: 650px) {
+  .specialist-page {
+    padding: 14px 12px max(104px, calc(76px + env(safe-area-inset-bottom, 0px)));
+  }
+
+  .specialist-header {
+    align-items: flex-start !important;
+    gap: 12px;
+    margin-bottom: 20px !important;
+  }
+
+  .specialist-header > :first-child {
+    min-width: 0;
+  }
+
+  .specialist-card {
+    padding: 20px !important;
+    border-radius: 16px !important;
+  }
+
+  .specialist-context-card {
+    padding-inline: 18px !important;
+  }
+
+  .specialist-module-grid {
+    gap: 8px !important;
+  }
+
+  .specialist-module-button {
+    min-height: 64px;
+    padding: 10px 7px !important;
+    font-size: 13px !important;
+    line-height: 1.25 !important;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .specialist-workspace-nav {
+    display: grid !important;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px !important;
+    padding: 10px !important;
+  }
+
+  .specialist-workspace-nav button {
+    width: 100% !important;
+    min-width: 0;
+    min-height: 44px;
+    padding: 9px 7px !important;
+    line-height: 1.25;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+
+  .specialist-practice-wrap,
+  .my-practice-pilot {
+    max-width: 100% !important;
+  }
+
+  .my-practice-pilot {
+    padding: 16px 14px max(104px, calc(76px + env(safe-area-inset-bottom, 0px))) !important;
+    overflow-wrap: anywhere;
+  }
+
+  .my-practice-pilot form,
+  .my-practice-pilot input,
+  .my-practice-pilot select,
+  .my-practice-pilot textarea {
+    width: 100%;
+    min-width: 0;
+    max-width: 100%;
+  }
+}
+
+@media (max-width: 360px) {
+  .specialist-module-grid {
+    grid-template-columns: minmax(0, 1fr) !important;
+  }
+}

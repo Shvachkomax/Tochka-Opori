@@ -7,11 +7,12 @@ import { APP_BRAND } from "../../lib/appBrand.js";
 import ClinicalTimelinePanel from "./ClinicalTimelinePanel.jsx";
 import PracticeBookingPanel from "./PracticeBookingPanel.jsx";
 import { tourStorageKey } from "../../../lib/my-practice/onboarding-tour.js";
+import "./SpecialistCabinet.css";
 
 // ── Styles ────────────────────────────────────────────────
 
 const S = {
-  page: { minHeight: "100vh", background: "#F6F0E7", color: "#2E2A25", fontFamily: "Inter, system-ui, sans-serif", padding: 32 },
+  page: { minHeight: "100dvh", background: "#F6F0E7", color: "#2E2A25", fontFamily: "Inter, system-ui, sans-serif" },
   card: { background: "#fff", border: "1px solid rgba(46,42,37,.1)", borderRadius: 20, padding: 28, marginBottom: 20 },
   input: { width: "100%", border: "1px solid rgba(46,42,37,.15)", borderRadius: 12, background: "#fff", color: "#2E2A25", padding: "12px 14px", fontSize: 14, outline: "none" },
   btn: { width: "100%", border: 0, borderRadius: 14, padding: "14px", fontWeight: 800, fontSize: 15, cursor: "pointer", color: "#fff" },
@@ -20,10 +21,10 @@ const S = {
   btnSecondary: { width: "auto", border: "1px solid rgba(46,42,37,.15)", borderRadius: 10, background: "transparent", color: "#7A7268", padding: "8px 16px", fontSize: 13, cursor: "pointer" },
   label: { fontSize: 13, color: "#7A7268", marginBottom: 6, display: "block" },
   small: { fontSize: 12, color: "#7A7268", lineHeight: 1.5 },
-  radio: { display: "flex", alignItems: "center", gap: 10, padding: "10px 14px", border: "1px solid rgba(46,42,37,.12)", borderRadius: 12, cursor: "pointer", fontSize: 14, marginBottom: 8 },
+  radio: { display: "flex", alignItems: "center", gap: 10, minWidth: 0, padding: "10px 14px", border: "1px solid rgba(46,42,37,.12)", borderRadius: 12, cursor: "pointer", fontSize: 14, marginBottom: 8, overflowWrap: "anywhere" },
   radioActive: { border: "2px solid #B85C4A", background: "rgba(184,92,74,.04)" },
-  moduleRow: { display: "flex", gap: 10, marginBottom: 20 },
-  moduleBtn: { flex: 1, border: "1px solid rgba(46,42,37,.12)", borderRadius: 12, padding: "12px 14px", background: "#fff", cursor: "pointer", fontSize: 14, textAlign: "center" },
+  moduleRow: { display: "grid", gridTemplateColumns: "repeat(3, minmax(0, 1fr))", gap: 10, minWidth: 0, marginBottom: 20 },
+  moduleBtn: { minWidth: 0, border: "1px solid rgba(46,42,37,.12)", borderRadius: 12, padding: "12px 14px", background: "#fff", cursor: "pointer", fontSize: 14, lineHeight: 1.3, textAlign: "center", overflowWrap: "anywhere" },
   moduleBtnActive: { border: "2px solid #B85C4A", background: "rgba(184,92,74,.04)", fontWeight: 700 },
   divider: { borderTop: "1px solid rgba(46,42,37,.08)", margin: "20px 0" },
   actionBtn: { padding: "5px 12px", borderRadius: 8, border: "1px solid rgba(46,42,37,.15)", background: "#fff", color: "#2E2A25", cursor: "pointer", fontSize: 12, fontWeight: 600 },
@@ -824,7 +825,7 @@ export default function SpecialistCabinet() {
 
   if (!auth) {
     return (
-      <div style={S.page} data-testid="specialist-login">
+      <div className="specialist-page" style={S.page} data-testid="specialist-login">
         <SpecialistPilotNotice />
         <div style={{ maxWidth: 800, margin: "0 auto" }}>
           <div style={{ display: "flex", alignItems: "center", gap: 12, marginBottom: 32 }}>
@@ -886,11 +887,11 @@ export default function SpecialistCabinet() {
   ];
 
   return (
-    <div style={S.page} data-testid="specialist-cabinet">
+    <div className="specialist-page" style={S.page} data-testid="specialist-cabinet">
       <SpecialistPilotNotice />
-      <div style={{ maxWidth: 1180, margin: "0 auto" }}>
+      <div className="specialist-page-content" style={{ maxWidth: 1180, margin: "0 auto" }}>
         {/* Header */}
-        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 32 }}>
+        <div className="specialist-header" style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 32 }}>
           <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
             <SpecialistBrand />
             <div>
@@ -901,7 +902,7 @@ export default function SpecialistCabinet() {
         </div>
 
         {/* Identity card */}
-        <div style={S.card}>
+        <div className="specialist-card" style={S.card}>
           <div style={{ fontSize: 18, fontWeight: 700, marginBottom: 4 }}>{/^QA /.test(expert.name || "") ? "Специалист" : expert.name}</div>
           <div style={{ fontSize: 13, color: "#7A7268" }}>
             {expert.specialty && expert.specialty !== "Учебная проверка" && <span>{expert.specialty}</span>}
@@ -913,7 +914,7 @@ export default function SpecialistCabinet() {
         </div>
 
         {/* Context selection */}
-        <div style={S.card}>
+        <div className="specialist-card specialist-context-card" style={S.card}>
           <div style={{ fontSize: 16, fontWeight: 700, marginBottom: 16 }}>Рабочее пространство</div>
 
           {/* Organization */}
@@ -922,10 +923,10 @@ export default function SpecialistCabinet() {
             style={{ ...S.radio, ...(!orgId ? S.radioActive : { cursor: "pointer" }) }}
             onClick={() => selectOrg(null)}
           >
-            <div style={{ width: 16, height: 16, borderRadius: "50%", border: `2px solid ${!orgId ? "#B85C4A" : "#ccc"}`, display: "flex", alignItems: "center", justifyContent: "center" }}>
+            <div style={{ width: 16, height: 16, flex: "0 0 16px", borderRadius: "50%", border: `2px solid ${!orgId ? "#B85C4A" : "#ccc"}`, display: "flex", alignItems: "center", justifyContent: "center" }}>
               {!orgId && <div style={{ width: 8, height: 8, borderRadius: "50%", background: "#B85C4A" }} />}
             </div>
-            Частная практика
+            <span className="specialist-option-label">Частная практика</span>
           </div>
           {memberships.map((m) => (
             <div
@@ -933,10 +934,10 @@ export default function SpecialistCabinet() {
               style={{ ...S.radio, ...(orgId === m.organization_id ? S.radioActive : {}) }}
               onClick={() => selectOrg(m.organization_id)}
             >
-              <div style={{ width: 16, height: 16, borderRadius: "50%", border: `2px solid ${orgId === m.organization_id ? "#B85C4A" : "#ccc"}`, display: "flex", alignItems: "center", justifyContent: "center" }}>
+              <div style={{ width: 16, height: 16, flex: "0 0 16px", borderRadius: "50%", border: `2px solid ${orgId === m.organization_id ? "#B85C4A" : "#ccc"}`, display: "flex", alignItems: "center", justifyContent: "center" }}>
                 {orgId === m.organization_id && <div style={{ width: 8, height: 8, borderRadius: "50%", background: "#B85C4A" }} />}
               </div>
-              {m.organization_name || "Организация"}
+              <span className="specialist-option-label">{m.organization_name || "Организация"}</span>
             </div>
           ))}
 
@@ -955,8 +956,9 @@ export default function SpecialistCabinet() {
             }
             // Multi-module — show switcher
             return (
-              <div style={S.moduleRow}>
+              <div className="specialist-module-grid" style={S.moduleRow}>
                 {isDualModuleSpecialist && <div
+                  className="specialist-module-button"
                   style={{ ...S.moduleBtn, ...(module === "all" ? S.moduleBtnActive : {}) }}
                   onClick={() => selectModule("all")}
                   data-testid="module-all"
@@ -964,6 +966,7 @@ export default function SpecialistCabinet() {
                   Все направления
                 </div>}
                 <div
+                  className="specialist-module-button"
                   style={{ ...S.moduleBtn, ...(module === "support" ? S.moduleBtnActive : {}) }}
                   onClick={() => selectModule("support")}
                   data-testid="module-support"
@@ -971,6 +974,7 @@ export default function SpecialistCabinet() {
                   {supportWorkspaceName}
                 </div>
                 <div
+                  className="specialist-module-button"
                   style={{ ...S.moduleBtn, ...(module === "body" ? S.moduleBtnActive : {}) }}
                   onClick={() => selectModule("body")}
                   data-testid="module-body"
@@ -982,7 +986,7 @@ export default function SpecialistCabinet() {
           })()}
         </div>
 
-        <nav aria-label="Разделы кабинета" data-testid="specialist-workspace-nav" style={{ ...S.card, padding: 12, display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
+        <nav className="specialist-card specialist-workspace-nav" aria-label="Разделы кабинета" data-testid="specialist-workspace-nav" style={{ ...S.card, padding: 12, display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
           {navigation.map(([screen, label]) => <button key={screen} type="button" data-testid={`specialist-nav-${screen}`}
             onClick={() => { setActiveScreen(screen); if (screen !== "patient-card") clearSelectedClientDetail(); }}
             style={{ ...S.btnSecondary, borderColor: activeScreen === screen ? "#B85C4A" : "rgba(46,42,37,.15)", color: activeScreen === screen ? "#B85C4A" : "#7A7268", fontWeight: activeScreen === screen ? 700 : 500 }}>
@@ -991,7 +995,7 @@ export default function SpecialistCabinet() {
         </nav>
 
         {import.meta.env.VITE_ENABLE_MY_PRACTICE_PILOT === "true" && practiceScreen && !selectedClient && (
-          <div style={{ marginBottom: 20 }}>
+          <div className="specialist-practice-wrap" style={{ marginBottom: 20 }}>
             <PracticeBookingPanel
               key={`${expert.id}:${orgId || "private"}:${module}:${activeScreen}`}
               organizationId={orgId}

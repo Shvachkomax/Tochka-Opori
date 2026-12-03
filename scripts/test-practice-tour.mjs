@@ -23,6 +23,8 @@ assert.ok(tourSource.includes("GuidedTour"),"specialist tour uses the shared saf
 assert.ok(sharedTourSource.includes("panel.right + gutter"),"tour docks to right outside cabinet");
 assert.ok(sharedTourSource.includes("panel.left - width - gutter"),"tour can dock to left outside cabinet");
 assert.ok(sharedTourSource.includes('side === "right"'),"tour chooses available gutter");
+assert.ok(sharedTourSource.includes("window.visualViewport"),"tour follows the visible iPhone viewport");
+assert.ok(sharedTourSource.includes('position: "fixed"'),"mobile tour stays inside the visible viewport");
 
 
 assert.equal(shouldInviteToPracticeTour(),true);
@@ -38,4 +40,6 @@ assert.ok(pilot.includes('localStorage.setItem(tourInviteKey,"dismissed")'),"inv
 assert.ok(pilot.includes("onClick={openTour}"),"invitation remains an opt-in, not auto-start");
 const tourCss=readFileSync(new URL("../src/pages/specialist/PracticeTour.css",import.meta.url),"utf8");
 assert.ok(tourCss.includes("prefers-reduced-motion:reduce"),"reduced motion disables pulse");
+assert.ok(tourCss.includes("42dvh"),"mobile tour height follows the dynamic viewport");
+assert.ok(tourCss.includes("safe-area-inset-bottom"),"tour actions preserve the iPhone safe area");
 console.log("A3.6 product tour: PASS (steps, completion, single save, smart invitation, reduced motion)");

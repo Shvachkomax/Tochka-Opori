@@ -103,6 +103,20 @@ try {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.getByTestId("specialist-nav-patients").click();
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1), true, "unified workspace has no horizontal overflow on a phone");
+  for (const testId of ["module-all", "module-support", "module-body"]) {
+    const box = await page.getByTestId(testId).boundingBox();
+    assert(box && box.x >= 0 && box.x + box.width <= 390, `${testId} stays inside the phone viewport`);
+  }
+  await page.getByTestId("specialist-nav-overview").click();
+  await page.getByTestId("mp-start-tour").click();
+  const tourBox = await page.getByTestId("mp-tour-dialog").boundingBox();
+  const visibleViewport = await page.evaluate(() => ({
+    top: window.visualViewport?.offsetTop || 0,
+    height: window.visualViewport?.height || window.innerHeight,
+  }));
+  assert(tourBox && tourBox.y >= visibleViewport.top, "tour starts inside the visible phone viewport");
+  assert(tourBox.y + tourBox.height <= visibleViewport.top + visibleViewport.height + 1, "tour remains above the phone viewport bottom");
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1), true, "tour does not create horizontal overflow");
   console.log("A3.9 browser PASS: all-directions patients, aggregate calendar, module-specific card and mobile layout.");
 } finally {
   await browser?.close();

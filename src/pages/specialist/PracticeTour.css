@@ -11,10 +11,11 @@
   .mp-tour-popover.mp-tour-placement-top .mp-tour-status{display:none}
 }
 @media(max-width:650px){
-  .mp-tour-popover.mp-tour-placement-top{max-height:145px}
+  .mp-tour-popover.mp-tour-placement-top{width:min(354px,calc(100vw - 20px));max-height:min(42dvh,320px);padding:14px;overscroll-behavior:contain;-webkit-overflow-scrolling:touch}
+  .mp-tour-popover.mp-tour-placement-top .mp-tour-top{position:sticky;top:0;z-index:1;padding-bottom:4px;background:#fffefa}
   .mp-tour-popover.mp-tour-placement-top p{margin:5px 0;font-size:12px}
   .mp-tour-popover.mp-tour-placement-top h3{margin:4px 0;font-size:15px}
-  .mp-tour-popover.mp-tour-placement-top .mp-tour-actions{gap:5px}
+  .mp-tour-popover.mp-tour-placement-top .mp-tour-actions{position:sticky;bottom:0;gap:5px;margin-top:7px;padding:7px 0 max(2px,env(safe-area-inset-bottom,0px));background:#fffefa}
 }
 
 /* Smart, one-time invitation on an empty specialist workspace. */
