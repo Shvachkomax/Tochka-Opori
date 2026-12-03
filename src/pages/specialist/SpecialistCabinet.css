@@ -92,11 +92,33 @@
     overflow-wrap: anywhere;
   }
 
-  .my-practice-pilot form,
-  .my-practice-pilot input,
+  .my-practice-pilot form {
+    width: 100%;
+    min-width: 0;
+    max-width: 100%;
+  }
+
+  .my-practice-pilot input:not([type="checkbox"]):not([type="radio"]),
   .my-practice-pilot select,
   .my-practice-pilot textarea {
     width: 100%;
+    min-width: 0;
+    max-width: 100%;
+    min-height: 44px;
+    box-sizing: border-box;
+    font-size: 16px;
+    line-height: 1.3;
+  }
+
+  .my-practice-pilot input[type="checkbox"],
+  .my-practice-pilot input[type="radio"] {
+    width: auto;
+    min-width: 16px;
+    flex: 0 0 auto;
+  }
+
+  .my-practice-pilot label,
+  .my-practice-pilot fieldset {
     min-width: 0;
     max-width: 100%;
   }

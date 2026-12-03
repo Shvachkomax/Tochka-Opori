@@ -117,6 +117,26 @@ try {
   assert(tourBox && tourBox.y >= visibleViewport.top, "tour starts inside the visible phone viewport");
   assert(tourBox.y + tourBox.height <= visibleViewport.top + visibleViewport.height + 1, "tour remains above the phone viewport bottom");
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1), true, "tour does not create horizontal overflow");
+  const placeName = page.getByTestId("a2-place-name");
+  await placeName.focus();
+  await page.getByTestId("mp-tour-dialog").waitFor({ state: "hidden" });
+  assert.equal(await page.getByTestId("mp-tour-dialog").getAttribute("data-tour-input-suspended"), "true", "tour is suspended while the iPhone form field is active");
+  await page.setViewportSize({ width: 390, height: 480 });
+  await page.getByTestId("mp-tour-dialog").waitFor({ state: "hidden" });
+  assert.equal(await page.getByTestId("mp-tour-dialog").getAttribute("data-tour-input-suspended"), "true", "tour stays suspended when the virtual keyboard contracts the viewport");
+  assert.equal(await page.locator(".mp-tour-spotlight").count(), 0, "tour spotlight is removed while typing");
+  const inputMetrics = await placeName.evaluate((element) => ({
+    fontSize: getComputedStyle(element).fontSize,
+    boxSizing: getComputedStyle(element).boxSizing,
+    right: element.getBoundingClientRect().right,
+  }));
+  assert.equal(inputMetrics.fontSize, "16px", "mobile field avoids Safari focus zoom");
+  assert.equal(inputMetrics.boxSizing, "border-box", "mobile field includes padding in its width");
+  assert(inputMetrics.right <= 390, "active mobile field stays inside the viewport");
+  await page.setViewportSize({ width: 390, height: 844 });
+  await placeName.evaluate((element) => element.blur());
+  await page.getByTestId("mp-tour-dialog").waitFor({ state: "visible" });
+  assert.equal(await page.getByTestId("mp-tour-dialog").getAttribute("data-tour-input-suspended"), "false", "tour resumes at the same step after typing");
   console.log("A3.9 browser PASS: all-directions patients, aggregate calendar, module-specific card and mobile layout.");
 } finally {
   await browser?.close();

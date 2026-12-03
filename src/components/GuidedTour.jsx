@@ -29,10 +29,53 @@ export default function GuidedTour({
   const item = steps[step];
   const target = targetOverride || item?.target;
   const [position, setPosition] = useState(null);
+  const [mobileInputActive, setMobileInputActive] = useState(false);
   const dialogRef = useRef(null);
+  const suspendForMobileInput = reserveMobileSpace && mobileInputActive;
 
   useEffect(() => {
-    if (!item || !target) return undefined;
+    if (!reserveMobileSpace) return undefined;
+    let focusFrame = 0;
+    const editableSelector = [
+      "textarea",
+      "select",
+      "[contenteditable='true']",
+      "input:not([type='checkbox']):not([type='radio']):not([type='button']):not([type='submit']):not([type='reset']):not([type='file']):not([type='range']):not([type='color'])",
+    ].join(",");
+    const isMobile = () => window.matchMedia("(max-width: 650px)").matches;
+    const isEditable = (element) => element instanceof HTMLElement
+      && !dialogRef.current?.contains(element)
+      && element.matches(editableSelector);
+    const syncAfterFocus = () => {
+      cancelAnimationFrame(focusFrame);
+      focusFrame = requestAnimationFrame(() => {
+        setMobileInputActive(isMobile() && isEditable(document.activeElement));
+      });
+    };
+    const onFocusIn = (event) => {
+      if (isMobile() && isEditable(event.target)) setMobileInputActive(true);
+    };
+    const onViewportResize = () => {
+      if (!isMobile() || !isEditable(document.activeElement)) {
+        setMobileInputActive(false);
+      }
+    };
+    document.addEventListener("focusin", onFocusIn);
+    document.addEventListener("focusout", syncAfterFocus);
+    window.visualViewport?.addEventListener("resize", onViewportResize);
+    return () => {
+      cancelAnimationFrame(focusFrame);
+      document.removeEventListener("focusin", onFocusIn);
+      document.removeEventListener("focusout", syncAfterFocus);
+      window.visualViewport?.removeEventListener("resize", onViewportResize);
+    };
+  }, [reserveMobileSpace]);
+
+  useEffect(() => {
+    if (!item || !target || suspendForMobileInput) {
+      setPosition(null);
+      return undefined;
+    }
     let frame = 0;
     const targetElement = document.querySelector(target);
     let mobileSpacer = null;
@@ -172,13 +215,13 @@ export default function GuidedTour({
       document.removeEventListener("keydown", onKey);
       mobileSpacer?.remove();
     };
-  }, [classPrefix, containerSelector, item, onClose, reserveMobileSpace, step, target]);
+  }, [classPrefix, containerSelector, item, onClose, reserveMobileSpace, step, suspendForMobileInput, target]);
 
   if (!item) return null;
   const last = step === steps.length - 1;
   return (
     <>
-      {position && (
+      {position && !suspendForMobileInput && (
         <div
           className={`${classPrefix}-spotlight`}
           aria-hidden="true"
@@ -191,7 +234,9 @@ export default function GuidedTour({
         role="dialog"
         aria-modal="false"
         aria-label={dialogLabel}
-        style={position?.popStyle}
+        aria-hidden={suspendForMobileInput || undefined}
+        style={{ ...position?.popStyle, ...(suspendForMobileInput ? { display: "none" } : {}) }}
+        data-tour-input-suspended={suspendForMobileInput ? "true" : "false"}
         data-testid={dialogTestId}
       >
         <div className={`${classPrefix}-top`}>

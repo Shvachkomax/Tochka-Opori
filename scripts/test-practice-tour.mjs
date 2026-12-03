@@ -25,6 +25,8 @@ assert.ok(sharedTourSource.includes("panel.left - width - gutter"),"tour can doc
 assert.ok(sharedTourSource.includes('side === "right"'),"tour chooses available gutter");
 assert.ok(sharedTourSource.includes("window.visualViewport"),"tour follows the visible iPhone viewport");
 assert.ok(sharedTourSource.includes('position: "fixed"'),"mobile tour stays inside the visible viewport");
+assert.ok(sharedTourSource.includes('document.addEventListener("focusin"'),"mobile tour yields to an active form field");
+assert.ok(sharedTourSource.includes("data-tour-input-suspended"),"mobile input suspension is exposed for browser verification");
 
 
 assert.equal(shouldInviteToPracticeTour(),true);
@@ -42,4 +44,8 @@ const tourCss=readFileSync(new URL("../src/pages/specialist/PracticeTour.css",im
 assert.ok(tourCss.includes("prefers-reduced-motion:reduce"),"reduced motion disables pulse");
 assert.ok(tourCss.includes("42dvh"),"mobile tour height follows the dynamic viewport");
 assert.ok(tourCss.includes("safe-area-inset-bottom"),"tour actions preserve the iPhone safe area");
+const specialistCss=readFileSync(new URL("../src/pages/specialist/SpecialistCabinet.css",import.meta.url),"utf8");
+assert.ok(specialistCss.includes('input:not([type="checkbox"]):not([type="radio"])'),"mobile text controls do not stretch checkbox controls");
+assert.ok(specialistCss.includes("font-size: 16px"),"mobile form controls avoid iOS focus zoom");
+assert.ok(specialistCss.includes("box-sizing: border-box"),"mobile form controls stay inside their container");
 console.log("A3.6 product tour: PASS (steps, completion, single save, smart invitation, reduced motion)");
