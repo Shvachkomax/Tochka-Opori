@@ -10,6 +10,10 @@ const primaryStyle = { padding: "9px 16px", borderRadius: 9, background: "#2F5D5
 const secondaryStyle = { padding: "6px 10px", borderRadius: 8, background: "#fff", border: "1px solid #ddd", cursor: "pointer" };
 const formats = { offline: "Очно", online: "Онлайн", phone: "По телефону", video: "Видеосвязь" };
 const weekdays = ["Понедельник", "Вторник", "Среда", "Четверг", "Пятница", "Суббота", "Воскресенье"];
+const bookingStatuses = {
+  held: "Ожидает подтверждения", requested: "Ожидает подтверждения", confirmed: "Подтверждена",
+  declined: "Отклонена специалистом", completed: "Приём состоялся", cancelled: "Отменена", expired: "Истекла",
+};
 
 async function callPractice(action, data = {}) {
   const response = await fetch("/api/practice-booking", {
@@ -359,7 +363,7 @@ export default function PracticeBookingPanel({
       {!visibleBookings.length && !loading && <p style={{ fontSize: 13, color: "#777" }}>Предстоящих записей для выбранного вида нет.</p>}
       {visibleBookings.map((booking) => <div key={booking.id} data-testid="a2-booking-row" style={{ padding: "9px 0", borderBottom: "1px solid #eee", fontSize: 14 }}>
         <div><strong>{new Date(booking.starts_at).toLocaleString("ru-RU")}</strong> · {booking.practice_services?.name || "Приём"}</div>
-        <div style={{ color: "#666", fontSize: 12, marginTop: 3 }}>{booking.module === "body" ? "Health" : "Support"} · {booking.organization_name || "Частная практика"}{booking.place_name ? ` · ${booking.place_name}` : ""} · {booking.status}</div>
+        <div style={{ color: "#666", fontSize: 12, marginTop: 3 }}>{booking.module === "body" ? "Health" : "Support"} · {booking.organization_name || "Частная практика"}{booking.place_name ? ` · ${booking.place_name}` : ""} · {bookingStatuses[booking.status] || "Статус не распознан"}</div>
         <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginTop: 7 }}>
           {booking.client_ref && <button type="button" onClick={() => onOpenClient?.({ client_ref: booking.client_ref, module: booking.module })} style={secondaryStyle}>Открыть карту</button>}
           {booking.status === "confirmed" && (booking.organization_id || null) === (organizationId || null) && <button onClick={() => complete(booking)} data-testid="a2-complete" style={primaryStyle}>Приём завершён</button>}

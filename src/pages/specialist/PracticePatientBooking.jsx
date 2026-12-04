@@ -3,8 +3,8 @@ import "./PracticePatientBooking.css";
 
 const formats = { offline: "Очно", online: "Онлайн", phone: "По телефону", video: "Видеосвязь" };
 const statuses = {
-  held: "Ожидает подтверждения", requested: "Заявка без оплаты", confirmed: "Подтверждена", completed: "Приём состоялся",
-  cancelled: "Отменена", expired: "Время брони истекло",
+  held: "Ожидает подтверждения", requested: "Ожидает подтверждения", confirmed: "Подтверждена", declined: "Отклонена специалистом",
+  completed: "Приём состоялся", cancelled: "Отменена", expired: "Время брони истекло",
 };
 const dateFormat = new Intl.DateTimeFormat("ru-RU", {
   dateStyle: "medium", timeStyle: "short", timeZone: "UTC",
@@ -165,7 +165,7 @@ function AppointmentList({ title, bookings, busy, onAction, usesTestCredits }) {
               <strong>{booking.experts?.name || "Специалист"} · {service?.name || "Приём"}</strong>
               <span>{[booking.organizations?.name, booking.practice_places?.name, formats[service?.format]].filter(Boolean).join(" · ")}</span>
               <time dateTime={booking.starts_at}>{dateFormat.format(new Date(booking.starts_at))} UTC</time>
-              <span>{statuses[status]}</span>
+              <span>{statuses[status] || "Статус не распознан"}</span>
               {usesTestCredits && payment && <span>Оплачено {creditLabel(payment.charged_credits)}</span>}
               {usesTestCredits && status === "cancelled" && payment && (
                 <span>Возвращено {creditLabel(payment.refunded_credits)} · Удержано {creditLabel(payment.cancellation_fee_credits)}</span>

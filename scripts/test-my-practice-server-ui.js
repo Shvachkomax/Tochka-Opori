@@ -7,6 +7,8 @@ const cabinet=repo("src/pages/specialist/SpecialistCabinet.jsx");
 const publicEntry=repo("src/main.jsx");
 const client=repo("src/pages/specialist/MyPracticeServerWorkspace.jsx");
 const bookingPanel=repo("src/pages/specialist/PracticeBookingPanel.jsx");
+const patientBooking=repo("src/pages/specialist/PracticePatientBooking.jsx");
+const calendar=repo("src/pages/specialist/MyPracticeCalendar.jsx");
 assert(cabinet.includes("!selectedClient && ("));
 
 assert(!cabinet.includes("<MyPracticeServerWorkspace"),"Technical workspace editor must not be exposed in specialist cabinet");
@@ -21,6 +23,14 @@ assert(bookingPanel.includes("is_active: true, organization_id: organizationId")
 assert(bookingPanel.includes('service.is_active ? "Опубликована" : "Черновик"'),"published status is visible");
 assert(!bookingPanel.includes('.catch(() => ({ services: [] }))'),"server failures are not presented as empty services");
 assert(bookingPanel.includes("PracticeTour"),"authenticated server cabinet keeps the three-step A3.6 tour");
+assert(patientBooking.includes('declined: "Отклонена специалистом"'),"patient cabinet labels declined requests safely");
+assert(patientBooking.includes('statuses[status] || "Статус не распознан"'),"patient cabinet has a neutral unknown-status fallback");
+assert(patientBooking.includes('status === "held" || status === "requested" || status === "confirmed"'),"unknown patient statuses cannot enable booking actions");
+assert(bookingPanel.includes('declined: "Отклонена специалистом"'),"specialist cabinet labels declined requests safely");
+assert(bookingPanel.includes('bookingStatuses[booking.status] || "Статус не распознан"'),"specialist cabinet has a neutral unknown-status fallback");
+assert(bookingPanel.includes('booking.status === "confirmed"'),"only confirmed accepted bookings retain the legacy completion action");
+assert(!bookingPanel.includes("respondPracticeBookingRequest"),"compatibility-only UI must not enable A4.1 decision controls");
+assert(calendar.includes('["declined", "cancelled", "expired"].includes(booking.status)'),"terminal requests are excluded from the active server calendar");
 assert(SYNTHETIC_PRACTICE_SERVICE_NAMES.length>=3);
 assert(!isMyPracticeServerEnabled({}));
 const org="00000000-0000-4000-8000-000000000002";

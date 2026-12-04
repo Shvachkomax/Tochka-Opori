@@ -183,7 +183,7 @@ export default function MyPracticeCalendar({catalog,entries,onChange,onSave,onRe
     const start=new Date(booking.starts_at),end=new Date(booking.ends_at);
     if(!Number.isFinite(start.getTime())||!Number.isFinite(end.getTime()))return null;
     const service=Array.isArray(booking.practice_services)?booking.practice_services[0]:booking.practice_services;
-    if (["cancelled", "expired"].includes(booking.status)) return null;
+    if (["declined", "cancelled", "expired"].includes(booking.status)) return null;
     return {
       id:`server-booking-${booking.id}`,
       clinicId:booking.organization_id||"server-private",
