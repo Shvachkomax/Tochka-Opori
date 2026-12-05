@@ -14,16 +14,49 @@ const bookingStatuses = {
   held: "Ожидает подтверждения", requested: "Ожидает подтверждения", confirmed: "Подтверждена",
   declined: "Отклонена специалистом", completed: "Приём состоялся", cancelled: "Отменена", expired: "Истекла",
 };
+const loadFailureLabels = {
+  places: "места работы",
+  services: "услуги",
+  availability: "расписание",
+  bookings: "записи пациентов",
+  finance: "финансовый статус",
+};
 
 async function callPractice(action, data = {}) {
-  const response = await fetch("/api/practice-booking", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    credentials: "same-origin",
-    body: JSON.stringify({ action, ...data }),
-  });
-  const result = await response.json().catch(() => ({}));
-  if (!response.ok || !result.ok) throw new Error(result.error || "Ошибка запроса");
+  let response;
+  try {
+    response = await fetch("/api/practice-booking", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      credentials: "same-origin",
+      body: JSON.stringify({ action, ...data }),
+    });
+  } catch {
+    const error = new Error("Сетевая ошибка: не удалось связаться с сервером.");
+    error.kind = "network";
+    throw error;
+  }
+  const result = await response.json().catch(() => null);
+  if (!response.ok || !result?.ok) {
+    const kind = response.status === 401 || response.status === 403
+      ? "authorization"
+      : [400, 409, 422].includes(response.status)
+        ? "validation"
+        : response.status >= 500
+          ? "server"
+          : "request";
+    const labels = {
+      authorization: "Ошибка доступа",
+      validation: "Ошибка проверки данных",
+      server: "Серверная ошибка",
+      request: "Ошибка запроса",
+    };
+    const detail = result?.error && result.error !== "Ошибка запроса" ? `: ${result.error}` : ".";
+    const error = new Error(`${labels[kind]} (HTTP ${response.status})${detail}`);
+    error.kind = kind;
+    error.status = response.status;
+    throw error;
+  }
   return result;
 }
 
@@ -59,6 +92,7 @@ function ServiceForm({ item, places, organizationId, module, allowedModules, onS
   const [duration, setDuration] = useState(String(item?.duration_min || 60));
   const [placeId, setPlaceId] = useState(item?.place_id || "");
   const [format, setFormat] = useState(item?.format || "offline");
+  const [isActive, setIsActive] = useState(item?.is_active === true);
   const defaultModules = module === "all" ? allowedModules : [module];
   const [modules, setModules] = useState(item?.modules?.length ? item.modules : defaultModules);
   const [busy, setBusy] = useState(false);
@@ -67,18 +101,22 @@ function ServiceForm({ item, places, organizationId, module, allowedModules, onS
     setName(item?.name || ""); setPrice(item ? String(item.price_kop / 100) : "");
     setDuration(String(item?.duration_min || 60)); setPlaceId(item?.place_id || "");
     setFormat(item?.format || "offline");
+    setIsActive(item?.is_active === true);
     setModules(item?.modules?.length ? item.modules : (module === "all" ? allowedModules : [module]));
   }, [item, module, allowedModules]);
   async function submit(event) {
     event.preventDefault();
     if (!modules.length) { setError("Выберите Support, Health или оба раздела."); return; }
+    if (format === "offline" && !placeId) { setError("Для очного приёма выберите место работы."); return; }
     setBusy(true); setError("");
     try {
       await callPractice("savePracticeService", {
         id: item?.id, name, price_kop: Math.round(Number(price) * 100), duration_min: Number(duration),
-        place_id: placeId || null, format, modules, module, is_active: true, organization_id: organizationId,
+        place_id: format === "offline" ? placeId : null, format, modules, module, is_active: isActive, organization_id: organizationId,
       });
-      setName(""); setPrice(""); await onSaved(); onCancel?.();
+      setName(""); setPrice(""); setDuration("60"); setPlaceId(""); setFormat("offline");
+      setIsActive(false); setModules(defaultModules);
+      await onSaved(); onCancel?.();
     } catch (err) { setError(err.message); } finally { setBusy(false); }
   }
   return <form onSubmit={submit} data-testid="a2-service-form">
@@ -92,12 +130,17 @@ function ServiceForm({ item, places, organizationId, module, allowedModules, onS
       <input type="number" min="15" max="240" step="5" value={duration} onChange={(event) => setDuration(event.target.value)} style={fieldStyle} />
     </label>
     <label style={{ display: "block", fontSize: 13, marginBottom: 6 }}>Формат
-      <select value={format} onChange={(event) => setFormat(event.target.value)} style={fieldStyle}>
+      <select value={format} onChange={(event) => {
+        const nextFormat = event.target.value;
+        setFormat(nextFormat);
+        if (nextFormat !== "offline") setPlaceId("");
+      }} style={fieldStyle}>
         {Object.entries(formats).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
       </select>
     </label>
     <label style={{ display: "block", fontSize: 13, marginBottom: 6 }}>Место приёма
-      <select data-testid="a2-service-place" value={placeId} onChange={(event) => setPlaceId(event.target.value)} style={fieldStyle}>
+      <select data-testid="a2-service-place" value={format === "offline" ? placeId : ""} disabled={format !== "offline"}
+        onChange={(event) => setPlaceId(event.target.value)} style={fieldStyle}>
         <option value="">Без места</option>
         {places.map((place) => <option key={place.id} value={place.id}>{place.name}</option>)}
       </select>
@@ -115,6 +158,11 @@ function ServiceForm({ item, places, organizationId, module, allowedModules, onS
         </label>
       ))}
     </fieldset>
+    <label style={{ display: "flex", gap: 8, alignItems: "center", margin: "10px 0" }}>
+      <input type="checkbox" data-testid="a2-service-published" checked={isActive}
+        onChange={(event) => setIsActive(event.target.checked)} />
+      Опубликовать услугу для пациентов
+    </label>
     <button disabled={busy} data-testid="a2-service-save" style={primaryStyle}>{busy ? "Сохранение…" : item ? "Сохранить услугу" : "Добавить услугу"}</button>
     {item && <button type="button" onClick={onCancel} style={{ ...secondaryStyle, marginLeft: 8 }}>Отмена</button>}
     {error && <p role="alert" style={{ color: "#a33" }}>{error}</p>}
@@ -210,25 +258,35 @@ export default function PracticeBookingPanel({
   const [showExceptionForm, setShowExceptionForm] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [loadErrors, setLoadErrors] = useState({});
   const [info, setInfo] = useState("");
   const [calendarView, setCalendarView] = useState("list");
 
   const reload = useCallback(async () => {
     setError(""); setInfo(""); setLoading(true);
     const context = { organization_id: organizationId };
-    try {
-      const [placeResult, serviceResult, availabilityResult, bookingResult, financeResult] = await Promise.all([
-        callPractice("listPracticePlaces", context), callPractice("listPracticeServices", context),
-        callPractice("listPracticeAvailability", context),
-        callPractice("listPracticeBookings", { ...context, module, organization_scope: bookingScope === "all" ? "all" : undefined }),
-        callPractice("getPracticeFinance", { ...context, module, organization_scope: financeScope === "all" ? "all" : undefined }),
-      ]);
-      setPlaces(placeResult.places || []); setServices(serviceResult.services || []);
-      setAvailability(availabilityResult.availability || []); setBookings(bookingResult.bookings || []);
-      setFinance(financeResult); onBookingsChange?.(bookingResult.bookings || []);
-    } catch (err) {
-      setError(`${err.message || "Не удалось загрузить."} Данные не заменены пустым состоянием.`);
-    } finally { setLoading(false); }
+    const results = await Promise.allSettled([
+      callPractice("listPracticePlaces", context), callPractice("listPracticeServices", context),
+      callPractice("listPracticeAvailability", context),
+      callPractice("listPracticeBookings", { ...context, module, organization_scope: bookingScope === "all" ? "all" : undefined }),
+      callPractice("getPracticeFinance", { ...context, module, organization_scope: financeScope === "all" ? "all" : undefined }),
+    ]);
+    const nextLoadErrors = {};
+    const applyResult = (index, key, apply) => {
+      const result = results[index];
+      if (result.status === "fulfilled") apply(result.value);
+      else nextLoadErrors[key] = result.reason?.message || "Не удалось загрузить.";
+    };
+    applyResult(0, "places", (result) => setPlaces(result.places || []));
+    applyResult(1, "services", (result) => setServices(result.services || []));
+    applyResult(2, "availability", (result) => setAvailability(result.availability || []));
+    applyResult(3, "bookings", (result) => {
+      setBookings(result.bookings || []);
+      onBookingsChange?.(result.bookings || []);
+    });
+    applyResult(4, "finance", setFinance);
+    setLoadErrors(nextLoadErrors);
+    setLoading(false);
   }, [organizationId, module, bookingScope, financeScope, onBookingsChange]);
   useEffect(() => { reload(); }, [reload]);
 
@@ -295,6 +353,7 @@ export default function PracticeBookingPanel({
   return <section className="my-practice-pilot" data-testid="a2-booking-panel" style={{ border: "1px solid #e3ddcf", borderRadius: 16, padding: 20, background: "#FFFEFB", maxWidth: 860, margin: "0 auto" }}>
     <h2 style={{ margin: "0 0 8px" }}>{showOverview ? "Практика" : section === "calendar" ? "Календарь и расписание" : section === "services" ? "Услуги и цены" : section === "places" ? "Места работы" : section === "finance" ? "Финансы" : "Моя практика"}</h2>
     <p style={{ fontSize: 13, color: "#666", marginTop: 0 }}>Данные сохраняются на сервере и показываются только в разрешённом рабочем контексте.</p>
+    {!currentTourActive && <button type="button" onClick={reload} data-testid="a2-refresh-data" style={secondaryStyle}>Обновить данные</button>}
     {showOverview && <>
       <button type="button" onClick={openTour} data-testid="mp-start-tour" style={secondaryStyle}>▶ Обучение по кабинету</button>
       <div style={{ display: "flex", gap: 10, flexWrap: "wrap", marginTop: 16, fontSize: 13, color: "#4D5D55" }}>
@@ -303,13 +362,18 @@ export default function PracticeBookingPanel({
     </>}
     {loading && <p role="status">Обновляем серверные данные…</p>}
     {error && <p role="alert" style={{ color: "#a33" }}>{error}</p>}
+    {Object.keys(loadErrors).length > 0 && <div role="alert" data-testid="a2-partial-load-error" style={{ color: "#a33" }}>
+      <strong>Часть данных не обновлена.</strong>{" "}
+      {Object.entries(loadErrors).map(([key, message]) => `${loadFailureLabels[key]}: ${message}`).join(" ")}{" "}
+      Ранее загруженные данные сохранены.
+    </div>}
     {info && <p role="status" style={{ color: "#2F5D50" }}>{info}</p>}
 
     {showPlaces && <div data-tour-target="places">
       <h3>Места работы</h3>
       <p style={{ fontSize: 13, color: "#666" }}>Текущий рабочий контекст: <strong>{organizationName}</strong>. Физическое место приёма не даёт доступа к данным организации.</p>
       {memberships.length > 0 && <p style={{ fontSize: 12, color: "#777" }}>Подтверждённые организации: {memberships.map((membership) => membership.organization_name || "Организация").join(", ")}.</p>}
-      {!places.length && !loading && <p>Добавьте место работы или онлайн-приём.</p>}
+      {!places.length && !loading && !error && !loadErrors.places && <p>Добавьте место работы или онлайн-приём.</p>}
       {places.map((place) => <div key={place.id} data-testid="a2-place-row" style={{ padding: "7px 0", borderBottom: "1px solid #eee" }}>
         <strong>{place.name}</strong>{place.address ? <span style={{ color: "#777" }}> · {place.address}</span> : null}
         <button type="button" onClick={() => setEditingPlace(place)} style={{ ...secondaryStyle, marginLeft: 8 }}>Редактировать</button>
@@ -320,7 +384,7 @@ export default function PracticeBookingPanel({
 
     {showServices && <div data-tour-target="services">
       <h3>Услуги</h3>
-      {!services.length && !loading && <p>Услуг пока нет. Новая услуга остаётся черновиком, пока вы явно не включите публикацию.</p>}
+      {!services.length && !loading && !error && !loadErrors.services && <p>Услуг пока нет. Новая услуга остаётся черновиком, пока вы явно не включите публикацию.</p>}
       {services.map((service) => <div key={service.id} data-testid="a2-service-row" style={{ padding: "7px 0", borderBottom: "1px solid #eee", fontSize: 14 }}>
         <strong>{service.name}</strong> · {formats[service.format]} · {service.duration_min} мин · {(service.price_kop / 100).toLocaleString("ru-RU")} ₽{usesTestCredits ? ` · ${Number(service.price_credits || 0).toLocaleString("ru-RU")} кредитов` : ""} · {(service.modules || ["support", "body"]).map((entry) => entry === "body" ? "Health" : "Support").join(" + ")} · <span>{service.is_active ? "Опубликована" : "Черновик"}</span>
         <button type="button" onClick={() => setEditingService(service)} style={{ ...secondaryStyle, marginLeft: 8 }}>Редактировать</button>
@@ -332,7 +396,7 @@ export default function PracticeBookingPanel({
     {showCalendar && <div data-tour-target="calendar">
       <h3>Расписание</h3>
       <p style={{ fontSize: 13, color: "#666" }}>Рабочие часы сохраняются на сервере. Выходные и исключения не создают свободных слотов.</p>
-      {!weeklyAvailability.length && !loading && <p style={{ fontSize: 13, color: "#777" }}>Рабочие часы пока не заданы.</p>}
+      {!weeklyAvailability.length && !loading && !error && !loadErrors.availability && <p style={{ fontSize: 13, color: "#777" }}>Рабочие часы пока не заданы.</p>}
       {weeklyAvailability.map((entry) => <div key={entry.id} data-testid="a2-availability-row" style={{ padding: "9px 0", borderBottom: "1px solid #eee", fontSize: 14 }}>
         <strong>{weekdays[entry.weekday - 1]}</strong> · {entry.is_active === false ? "Выходной" : `${entry.start_time}–${entry.end_time}`}
         <button type="button" onClick={() => { setEditingAvailability(entry); setShowAvailabilityForm(true); }} style={{ ...secondaryStyle, marginLeft: 8 }}>Редактировать</button>
@@ -345,7 +409,7 @@ export default function PracticeBookingPanel({
 
       <div style={{ marginTop: 16 }}>
         <strong style={{ fontSize: 14 }}>Исключения</strong>
-        {!availabilityExceptions.length && <p style={{ fontSize: 13, color: "#777" }}>Исключений пока нет.</p>}
+        {!availabilityExceptions.length && !loadErrors.availability && <p style={{ fontSize: 13, color: "#777" }}>Исключений пока нет.</p>}
         {availabilityExceptions.map((entry) => <div key={entry.id} data-testid="a2-availability-exception-row" style={{ padding: "7px 0", borderBottom: "1px solid #eee", fontSize: 14 }}>
           {new Date(`${entry.exception_date}T12:00:00Z`).toLocaleDateString("ru-RU", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" })}
           {entry.note ? ` · ${entry.note}` : " · выходной"}
@@ -360,7 +424,7 @@ export default function PracticeBookingPanel({
         {[["day", "День"], ["week", "Неделя"], ["list", "Список"]].map(([value, label]) => <button key={value} type="button" onClick={() => setCalendarView(value)} style={{ ...secondaryStyle, ...(calendarView === value ? { borderColor: "#2F5D50", color: "#2F5D50", fontWeight: 700 } : {}) }}>{label}</button>)}
         <button type="button" onClick={reload} data-testid="a2-refresh-bookings" style={secondaryStyle}>Обновить</button>
       </div>
-      {!visibleBookings.length && !loading && <p style={{ fontSize: 13, color: "#777" }}>Предстоящих записей для выбранного вида нет.</p>}
+      {!visibleBookings.length && !loading && !error && !loadErrors.bookings && <p style={{ fontSize: 13, color: "#777" }}>Предстоящих записей для выбранного вида нет.</p>}
       {visibleBookings.map((booking) => <div key={booking.id} data-testid="a2-booking-row" style={{ padding: "9px 0", borderBottom: "1px solid #eee", fontSize: 14 }}>
         <div><strong>{new Date(booking.starts_at).toLocaleString("ru-RU")}</strong> · {booking.practice_services?.name || "Приём"}</div>
         <div style={{ color: "#666", fontSize: 12, marginTop: 3 }}>{booking.module === "body" ? "Health" : "Support"} · {booking.organization_name || "Частная практика"}{booking.place_name ? ` · ${booking.place_name}` : ""} · {bookingStatuses[booking.status] || "Статус не распознан"}</div>
@@ -373,7 +437,7 @@ export default function PracticeBookingPanel({
 
     {showFinance && <div data-testid="practice-finance-section">
       <h3>Финансы</h3>
-      {finance?.payments_available === false ? <p style={{ fontSize: 13, color: "#777" }}>Платежи не подключены: неоплаченные заявки и клиническая работа не создают финансовых операций.</p> : !finance?.transactions?.length && !loading ? <p style={{ fontSize: 13, color: "#777" }}>Проведённых операций в выбранном контексте пока нет.</p> : <>
+      {finance?.payments_available === false ? <p style={{ fontSize: 13, color: "#777" }}>Платежи не подключены: неоплаченные заявки и клиническая работа не создают финансовых операций.</p> : !finance?.transactions?.length && !loading && !error && !loadErrors.finance ? <p style={{ fontSize: 13, color: "#777" }}>Проведённых операций в выбранном контексте пока нет.</p> : <>
         <p>Начислено специалисту (условные кредиты): <strong>{Number(finance?.specialist_credits || 0).toLocaleString("ru-RU")} кредитов</strong>.</p>
         <p>Комиссия сервиса по проведённым операциям: {Number(finance?.service_fee_credits || 0).toLocaleString("ru-RU")} кредитов. Выплаты в рублях не подключены.</p>
         {(finance?.breakdown || []).map((item) => <div key={`${item.module}:${item.organization_id || "private"}`} style={{ padding: "9px 0", borderBottom: "1px solid #eee", fontSize: 13 }}>

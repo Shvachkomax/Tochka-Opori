@@ -2,7 +2,12 @@ import MedicalRecordPanel from "./MedicalRecordPanel.jsx";
 import React, { useState, useEffect, useCallback, useRef } from "react";
 import SpecialistMedicationOrders from "../../SpecialistMedicationOrders.jsx";
 import PatientReportedMedicationSummary from "../../PatientReportedMedicationSummary.jsx";
-import { buildSpecialistContextKey, isCurrentSpecialistContext } from "./specialistContext.js";
+import {
+  buildSpecialistContextKey,
+  isCurrentSpecialistContext,
+  resolveAllowedSpecialistModule,
+  resolveInitialSpecialistModule,
+} from "./specialistContext.js";
 import { APP_BRAND } from "../../lib/appBrand.js";
 import ClinicalTimelinePanel from "./ClinicalTimelinePanel.jsx";
 import PracticeBookingPanel from "./PracticeBookingPanel.jsx";
@@ -85,6 +90,13 @@ function SpecialistBrand() {
 
 function SpecialistPilotNotice() { return null; }
 
+function initialSpecialistModule() {
+  let storedModule = "support";
+  try { storedModule = sessionStorage.getItem("specialist_module") || "support"; } catch {}
+  const search = typeof window === "undefined" ? "" : window.location.search;
+  return resolveInitialSpecialistModule({ search, storedModule });
+}
+
 // ── Component ─────────────────────────────────────────────
 
 export default function SpecialistCabinet() {
@@ -99,9 +111,7 @@ export default function SpecialistCabinet() {
   const [orgId, setOrgId] = useState(() => {
     try { return sessionStorage.getItem("specialist_org_id") || null; } catch { return null; }
   });
-  const [module, setModule] = useState(() => {
-    try { return sessionStorage.getItem("specialist_module") || "support"; } catch { return "support"; }
-  });
+  const [module, setModule] = useState(initialSpecialistModule);
   const [activeScreen, setActiveScreen] = useState("overview");
   const [clientSearch, setClientSearch] = useState("");
   const [clientModuleFilter, setClientModuleFilter] = useState("all");
@@ -217,15 +227,11 @@ export default function SpecialistCabinet() {
               try { sessionStorage.removeItem("specialist_org_id"); } catch {}
             }
           }
-          // Validate persisted module against allowed_modules
+          // Prefer an explicit ?module= deep link, then validate it against entitlements.
           const allowed = data.expert?.allowed_modules || ["support"];
-          const stored = sessionStorage.getItem("specialist_module") || "support";
-          if (!(allowed.includes(stored) || (stored === "all" && allowed.includes("support") && allowed.includes("body")))) {
-            const fallback = allowed[0] || "support";
-            setModule(fallback);
-            try { sessionStorage.setItem("specialist_module", fallback); } catch {}
-            clearSelectedClientDetail();
-          }
+          const selectedModule = resolveAllowedSpecialistModule(initialSpecialistModule(), allowed);
+          setModule(selectedModule);
+          try { sessionStorage.setItem("specialist_module", selectedModule); } catch {}
         } else if (!cancelled && res.status !== 401 && res.status !== 403) {
           setAuthError({ kind: "server", message: data.error || "Не удалось загрузить кабинет специалиста." });
         }
@@ -394,14 +400,11 @@ export default function SpecialistCabinet() {
       if (data.ok) {
         invalidateSpecialistContext();
         setAuth({ expert: data.expert, memberships: data.memberships });
-        // Validate stored module against allowed_modules
+        // Prefer an explicit ?module= deep link, then validate it against entitlements.
         const allowed = data.expert?.allowed_modules || ["support"];
-        const stored = sessionStorage.getItem("specialist_module") || "support";
-        if (!(allowed.includes(stored) || (stored === "all" && allowed.includes("support") && allowed.includes("body")))) {
-          const fallback = allowed[0] || "support";
-          setModule(fallback);
-          try { sessionStorage.setItem("specialist_module", fallback); } catch {}
-        }
+        const selectedModule = resolveAllowedSpecialistModule(initialSpecialistModule(), allowed);
+        setModule(selectedModule);
+        try { sessionStorage.setItem("specialist_module", selectedModule); } catch {}
         setLoginCode("");
         showToast("Вход выполнен");
       } else {

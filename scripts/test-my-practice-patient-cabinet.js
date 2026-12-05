@@ -34,6 +34,7 @@ const tables = {
   organizations: [{ id: "clinic", name: "Клиника" }],
   practice_services: [
     { id: "correct", expert_id: "doctor-h", organization_id: "clinic", modules: ["body"], is_active: true, price_credits: 20000, practice_places: { name: "Кабинет" } },
+    { id: "offline-no-place", expert_id: "doctor-h", organization_id: "clinic", modules: ["body"], is_active: true, format: "offline", practice_places: null },
     { id: "wrong-module", expert_id: "doctor-h", organization_id: "clinic", modules: ["support"], is_active: true },
     { id: "support-service", expert_id: "doctor-s", organization_id: null, modules: ["support"], is_active: true, price_credits: 10000 },
     { id: "unpublished", expert_id: "doctor-h", organization_id: "clinic", modules: ["body"], is_active: false },

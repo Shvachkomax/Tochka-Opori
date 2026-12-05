@@ -11,6 +11,7 @@ const defaultAvailability = () => Array.from({ length: 7 }, (_, index) => ({
 }));
 const state = { places: [], services: [], availability: defaultAvailability(), bookings: [] };
 let serverServiceWrites = 0;
+let failNextServiceLoad = false;
 let browser;
 const server = spawn("npm", ["run", "dev", "--", "--host", "127.0.0.1", "--port", String(port), "--strictPort"], {
   stdio: "ignore",
@@ -45,13 +46,24 @@ async function installMocks(context) {
     const body = route.request().postDataJSON();
     assert.equal(body.organization_id ?? null, organizationId, `${body.action} keeps organization context`);
     if (body.action === "listPracticePlaces") return ok(route, { places: state.places });
+    if (body.action === "listPracticeServices" && failNextServiceLoad) {
+      failNextServiceLoad = false;
+      return route.fulfill({ status: 503, json: { ok: false, error: "Синтетическая частичная ошибка услуг." } });
+    }
     if (body.action === "listPracticeServices") return ok(route, { services: state.services });
     if (body.action === "listPracticeAvailability") return ok(route, { availability: state.availability });
     if (body.action === "listPracticeBookings") return ok(route, { bookings: state.bookings });
     if (body.action === "getPracticeFinance") return ok(route, { financial_mode: "test_credits", payments_available: true, specialist_credits: 0, service_fee_credits: 0, cancellation_fee_credits: 0 });
     if (body.action === "savePracticePlace") {
-      const row = { id: body.id || "a38-place", name: body.name, address: body.address || null };
-      state.places = [row]; return ok(route, { place: row });
+      const row = {
+        id: body.id || (state.places.length ? `a38-place-${state.places.length + 1}` : "a38-place"),
+        name: body.name,
+        address: body.address || null,
+      };
+      state.places = body.id
+        ? state.places.map((entry) => entry.id === body.id ? row : entry)
+        : [...state.places, row];
+      return ok(route, { place: row });
     }
     if (body.action === "savePracticeService") {
       serverServiceWrites++;
@@ -84,7 +96,15 @@ async function installMocks(context) {
       state.availability = state.availability.filter((entry) => entry.id !== body.id);
       return ok(route);
     }
-    if (["deletePracticePlace", "deactivatePracticeService", "completePracticeBooking"].includes(body.action)) return ok(route);
+    if (body.action === "deletePracticePlace") {
+      state.places = state.places.filter((entry) => entry.id !== body.id);
+      return ok(route);
+    }
+    if (body.action === "deactivatePracticeService") {
+      state.services = state.services.map((entry) => entry.id === body.id ? { ...entry, is_active: false } : entry);
+      return ok(route);
+    }
+    if (body.action === "completePracticeBooking") return ok(route);
     return route.fulfill({ status: 400, json: { ok: false, error: `Unexpected ${body.action}` } });
   });
   await context.route("**/api/clinical-knowledge", async (route) => {
@@ -98,8 +118,8 @@ async function installMocks(context) {
   });
 }
 
-async function login(page) {
-  await page.goto(`${baseUrl}/specialist`, { waitUntil: "networkidle" });
+async function login(page, module = null) {
+  await page.goto(`${baseUrl}/specialist${module ? `?module=${module}` : ""}`, { waitUntil: "networkidle" });
   await page.getByPlaceholder("Код специалиста").fill("A38-SYNTHETIC");
   await page.getByRole("button", { name: "Войти" }).click();
   await page.getByTestId("a2-booking-panel").waitFor();
@@ -139,19 +159,47 @@ try {
   await login(page);
   assert.equal(await page.getByTestId("my-practice-pilot").count(), 0, "authenticated cabinet has no browser-only pilot");
 
+  await page.getByTestId("specialist-nav-services").click();
+  await page.getByTestId("a2-service-name").fill("A38 Invalid Offline Service");
+  await page.getByTestId("a2-service-price").fill("100");
+  await page.getByTestId("a2-service-published").check();
+  await page.getByTestId("a2-service-save").click();
+  await page.getByRole("alert").filter({ hasText: "выберите место работы" }).waitFor();
+  assert.equal(serverServiceWrites, 0, "offline service without a workplace is blocked before the API write");
+
   await page.getByTestId("specialist-nav-places").click();
   await page.getByTestId("a2-place-name").fill("A38 Synthetic Place");
+  await page.getByLabel("Адрес (необязательно)").fill("TEST 1");
   await page.getByTestId("a2-place-save").click();
   await page.getByTestId("a2-place-row").waitFor();
+  await page.getByTestId("a2-place-row").getByRole("button", { name: "Редактировать" }).click();
+  await page.getByTestId("a2-place-name").fill("A38 Synthetic Place Updated");
+  await page.getByLabel("Адрес (необязательно)").fill("TEST 2");
+  await page.getByTestId("a2-place-save").click();
+  await page.getByText(/A38 Synthetic Place Updated.*TEST 2/).waitFor();
+  await page.getByRole("button", { name: "Добавить место" }).waitFor();
+  await page.getByTestId("a2-place-name").fill("A38 Temporary Place");
+  await page.getByTestId("a2-place-save").click();
+  await page.getByText("A38 Temporary Place").waitFor();
+  assert.equal(await page.getByTestId("a2-place-row").count(), 2, "specialist can create a second workplace");
+  await page.getByTestId("a2-place-row").last().getByRole("button", { name: "Удалить" }).click();
+  await page.getByText("A38 Temporary Place").waitFor({ state: "hidden" });
+  assert.equal(await page.getByTestId("a2-place-row").count(), 1, "specialist can delete a synthetic workplace");
   await page.getByTestId("specialist-nav-services").click();
   await page.getByTestId("a2-service-name").fill("A38 Synthetic Service");
   await page.getByTestId("a2-service-price").fill("0");
   await page.getByTestId("a2-service-place").selectOption("a38-place");
   await page.getByTestId("a2-service-module-body").check();
+  await page.getByTestId("a2-service-published").check();
   await page.getByTestId("a2-service-save").click();
   await page.getByText("Опубликована").waitFor();
   assert.equal(serverServiceWrites, 1, "service was persisted through the server action");
   assert.deepEqual(state.services[0].modules.sort(), ["body", "support"], "doctor can publish one server service for Support and Health");
+  failNextServiceLoad = true;
+  await page.getByTestId("a2-refresh-data").click();
+  await page.getByTestId("a2-partial-load-error").waitFor();
+  assert.equal(await page.getByTestId("a2-service-row").count(), 1, "partial reload preserves the previously loaded service");
+  assert.equal(await page.getByText(/Услуг пока нет/).count(), 0, "partial reload never shows a false empty state");
   await page.getByTestId("specialist-nav-calendar").click();
   await page.getByTestId("a2-availability-row").first().waitFor();
   assert.equal(await page.getByTestId("a2-availability-row").count(), 7, "new cabinet shows seven default days");
@@ -176,9 +224,20 @@ try {
   const serviceRow = page.getByTestId("a2-service-row");
   await serviceRow.getByRole("button", { name: "Редактировать" }).click();
   await page.getByTestId("a2-service-price").fill("100");
+  await page.getByLabel("Формат").selectOption("online");
+  assert.equal(await page.getByTestId("a2-service-place").isEnabled(), false, "online service disables the physical workplace");
+  await page.getByTestId("a2-service-published").uncheck();
+  await page.getByTestId("a2-service-save").click();
+  await page.getByText("Черновик").waitFor();
+  assert.equal(state.services[0].format, "online", "online format is persisted");
+  assert.equal(state.services[0].place_id, null, "online format clears the physical workplace");
+  assert.equal(state.services[0].is_active, false, "specialist can save an explicit draft");
+  await serviceRow.getByRole("button", { name: "Редактировать" }).click();
+  await page.getByTestId("a2-service-published").check();
   await page.getByTestId("a2-service-save").click();
   await page.getByText("1 000 кредитов").waitFor();
-  assert.equal(serverServiceWrites, 2, "service edit was persisted through the server action");
+  await page.getByText("Опубликована").waitFor();
+  assert.equal(serverServiceWrites, 3, "draft and publication edits were persisted through the server action");
 
   await page.getByTestId("specialist-nav-overview").click();
   await page.getByTestId("mp-start-tour").click();
@@ -188,10 +247,14 @@ try {
     await page.getByTestId("mp-tour-next").click();
   }
   assert.equal(await page.getByTestId("mp-tour-dialog").count(), 0, "doctor tour finishes");
-  await login(page);
+  await login(page, "body");
+  await page.getByText(/Рабочее пространство: Здоровье & Стройность/).waitFor();
+  await page.getByTestId("specialist-nav-services").click();
+  assert.equal(await page.getByTestId("a2-service-module-body").isChecked(), true, "Health deep link opens the Health service context after login");
   assert.equal(await page.getByTestId("mp-tour-dialog").count(), 0, "doctor tour does not auto-start on repeat entry");
   await page.setViewportSize({ width: 390, height: 844 });
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1), true, "practice cabinet has no horizontal overflow on a phone");
+  await page.getByTestId("specialist-nav-overview").click();
   await page.getByTestId("mp-start-tour").click();
   for (let step = 1; step <= 3; step++) {
     await page.getByText(`Шаг ${step} из 3`).waitFor();
