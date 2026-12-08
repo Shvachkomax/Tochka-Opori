@@ -12,6 +12,7 @@ const defaultAvailability = () => Array.from({ length: 7 }, (_, index) => ({
 const state = { places: [], services: [], availability: defaultAvailability(), bookings: [] };
 let serverServiceWrites = 0;
 let failNextServiceLoad = false;
+let failNextServiceSave = false;
 let browser;
 const server = spawn("npm", ["run", "dev", "--", "--host", "127.0.0.1", "--port", String(port), "--strictPort"], {
   stdio: "ignore",
@@ -64,6 +65,10 @@ async function installMocks(context) {
         ? state.places.map((entry) => entry.id === body.id ? row : entry)
         : [...state.places, row];
       return ok(route, { place: row });
+    }
+    if (body.action === "savePracticeService" && failNextServiceSave) {
+      failNextServiceSave = false;
+      return route.fulfill({ status: 503, json: { ok: false, error: "Синтетическая ошибка сохранения услуги." } });
     }
     if (body.action === "savePracticeService") {
       serverServiceWrites++;
@@ -144,6 +149,23 @@ async function overlappingControls(page) {
   });
 }
 
+async function completeReadyTour(page, label) {
+  await page.getByTestId("specialist-nav-overview").click();
+  await page.getByTestId("mp-start-tour").click();
+  for (let step = 1; step <= 3; step++) {
+    await page.getByText("Шаг " + step + " из 3").waitFor();
+    assert.deepEqual(await overlappingControls(page), [], label + ": step " + step + " does not cover visible controls");
+    const next = page.getByTestId("mp-tour-next");
+    assert.equal(await next.isEnabled(), true, label + ": step " + step + " is ready");
+    if (step === 2) {
+      assert.equal(await page.getByText("Черновик", { exact: true }).count() > 0, true, label + ": draft remains visible");
+      assert.equal(state.services[0]?.is_active, false, label + ": tour never publishes the service");
+    }
+    await next.click();
+  }
+  assert.equal(await page.getByTestId("mp-tour-dialog").count(), 0, label + ": all three steps finish");
+}
+
 try {
   let ready = false;
   for (let attempt = 0; attempt < 80; attempt++) {
@@ -185,16 +207,42 @@ try {
   await page.getByTestId("a2-place-row").last().getByRole("button", { name: "Удалить" }).click();
   await page.getByText("A38 Temporary Place").waitFor({ state: "hidden" });
   assert.equal(await page.getByTestId("a2-place-row").count(), 1, "specialist can delete a synthetic workplace");
-  await page.getByTestId("specialist-nav-services").click();
+  await page.getByTestId("specialist-nav-overview").click();
+  await page.getByTestId("mp-start-tour").click();
+  await page.getByText("Шаг 1 из 3").waitFor();
+  assert.deepEqual(await overlappingControls(page), [], "Support desktop: step 1 does not cover visible controls");
+  assert.equal(await page.getByTestId("mp-tour-next").isEnabled(), true, "saved workplace completes step 1");
+  await page.getByTestId("mp-tour-next").click();
+  await page.getByText("Шаг 2 из 3").waitFor();
+  assert.equal(await page.getByTestId("mp-tour-next").isDisabled(), true, "service step starts blocked without a saved service");
   await page.getByTestId("a2-service-name").fill("A38 Synthetic Service");
   await page.getByTestId("a2-service-price").fill("0");
   await page.getByTestId("a2-service-place").selectOption("a38-place");
   await page.getByTestId("a2-service-module-body").check();
-  await page.getByTestId("a2-service-published").check();
+  assert.equal(await page.getByTestId("a2-service-published").isChecked(), false, "new service starts as an explicit draft");
+  failNextServiceSave = true;
   await page.getByTestId("a2-service-save").click();
-  await page.getByText("Опубликована").waitFor();
-  assert.equal(serverServiceWrites, 1, "service was persisted through the server action");
-  assert.deepEqual(state.services[0].modules.sort(), ["body", "support"], "doctor can publish one server service for Support and Health");
+  await page.getByRole("alert").filter({ hasText: "Синтетическая ошибка сохранения услуги" }).waitFor();
+  assert.equal(serverServiceWrites, 0, "failed service save never reaches confirmed writes");
+  assert.equal(state.services.length, 0, "failed service save creates no service");
+  assert.equal(await page.getByTestId("mp-tour-next").isDisabled(), true, "failed save keeps Next disabled");
+  failNextServiceLoad = true;
+  await page.getByTestId("a2-service-save").click();
+  await page.getByText("Черновик", { exact: true }).waitFor();
+  await page.getByTestId("a2-partial-load-error").waitFor();
+  assert.equal(serverServiceWrites, 1, "successful service save is confirmed by the server action");
+  assert.deepEqual(state.services[0].modules.sort(), ["body", "support"], "draft service belongs to Support and Health");
+  assert.equal(state.services[0].is_active, false, "successful tour save remains a draft");
+  assert.equal(await page.getByTestId("a2-service-published").isChecked(), false, "publication remains a separate unchecked action");
+  assert.equal(await page.getByTestId("mp-tour-next").isEnabled(), true, "server-confirmed draft enables Next even when follow-up reload fails");
+  await page.getByTestId("mp-tour-next").click();
+  await page.getByText("Шаг 3 из 3").waitFor();
+  assert.deepEqual(await overlappingControls(page), [], "Support desktop: step 3 does not cover visible controls");
+  assert.equal(await page.getByTestId("mp-tour-next").isEnabled(), true, "saved schedule completes step 3");
+  await page.getByTestId("mp-tour-next").click();
+  assert.equal(await page.getByTestId("mp-tour-dialog").count(), 0, "Support desktop tour finishes all three steps");
+
+  await page.getByTestId("specialist-nav-services").click();
   failNextServiceLoad = true;
   await page.getByTestId("a2-refresh-data").click();
   await page.getByTestId("a2-partial-load-error").waitFor();
@@ -232,35 +280,41 @@ try {
   assert.equal(state.services[0].format, "online", "online format is persisted");
   assert.equal(state.services[0].place_id, null, "online format clears the physical workplace");
   assert.equal(state.services[0].is_active, false, "specialist can save an explicit draft");
-  await serviceRow.getByRole("button", { name: "Редактировать" }).click();
-  await page.getByTestId("a2-service-published").check();
-  await page.getByTestId("a2-service-save").click();
-  await page.getByText("1 000 кредитов").waitFor();
-  await page.getByText("Опубликована").waitFor();
-  assert.equal(serverServiceWrites, 3, "draft and publication edits were persisted through the server action");
+  assert.equal(serverServiceWrites, 2, "draft create and draft edit were persisted without publication");
 
-  await page.getByTestId("specialist-nav-overview").click();
-  await page.getByTestId("mp-start-tour").click();
-  for (let step = 1; step <= 3; step++) {
-    await page.getByText(`Шаг ${step} из 3`).waitFor();
-    assert.deepEqual(await overlappingControls(page), [], `tour step ${step} does not cover visible inputs or buttons`);
-    await page.getByTestId("mp-tour-next").click();
-  }
-  assert.equal(await page.getByTestId("mp-tour-dialog").count(), 0, "doctor tour finishes");
+  await page.setViewportSize({ width: 390, height: 844 });
+  await login(page, "support");
+  await page.getByText(/Рабочее пространство: Точка Опоры/).waitFor();
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1), true, "Support cabinet has no horizontal overflow on a phone");
+  await completeReadyTour(page, "Support mobile");
+  assert.equal(state.services[0].is_active, false, "Support mobile tour leaves the service unpublished");
+
+  await page.setViewportSize({ width: 1440, height: 1100 });
   await login(page, "body");
   await page.getByText(/Рабочее пространство: Здоровье & Стройность/).waitFor();
   await page.getByTestId("specialist-nav-services").click();
   assert.equal(await page.getByTestId("a2-service-module-body").isChecked(), true, "Health deep link opens the Health service context after login");
   assert.equal(await page.getByTestId("mp-tour-dialog").count(), 0, "doctor tour does not auto-start on repeat entry");
+  await completeReadyTour(page, "Health desktop");
+  assert.equal(state.services[0].is_active, false, "Health desktop tour leaves the service unpublished");
+
   await page.setViewportSize({ width: 390, height: 844 });
+  await login(page, "body");
+  await page.getByText(/Рабочее пространство: Здоровье & Стройность/).waitFor();
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1), true, "practice cabinet has no horizontal overflow on a phone");
-  await page.getByTestId("specialist-nav-overview").click();
-  await page.getByTestId("mp-start-tour").click();
-  for (let step = 1; step <= 3; step++) {
-    await page.getByText(`Шаг ${step} из 3`).waitFor();
-    assert.deepEqual(await overlappingControls(page), [], `mobile tour step ${step} does not cover visible inputs or buttons`);
-    await page.getByTestId("mp-tour-next").click();
-  }
+  await completeReadyTour(page, "Health mobile");
+  assert.equal(state.services[0].is_active, false, "all four tour variants preserve the draft");
+
+  await page.getByTestId("specialist-nav-services").click();
+  await page.getByTestId("a2-service-row").getByRole("button", { name: "Редактировать" }).click();
+  assert.equal(await page.getByTestId("a2-service-published").isChecked(), false, "publication is still opt-in after all tours");
+  await page.getByTestId("a2-service-published").check();
+  await page.getByTestId("a2-service-save").click();
+  await page.getByText("1 000 кредитов").waitFor();
+  await page.getByText("Опубликована").waitFor();
+  assert.equal(state.services[0].is_active, true, "separate explicit action publishes the service");
+  assert.equal(serverServiceWrites, 3, "draft creation, draft edit and explicit publication are distinct server writes");
+
   await page.goto(`${baseUrl}/specialist/knowledge`, { waitUntil: "networkidle" });
   await page.getByRole("heading", { name: "Клиническая библиотека" }).waitFor();
   assert.equal(await page.getByText(/Демо-режим|демонстрационные \(mock\)|тестовые данные/i).count(), 0, "clinical library has no demo labels");
@@ -270,7 +324,7 @@ try {
   await page.getByText("Официальная клиническая рекомендация").waitFor();
   await page.getByText(/Клинические рекомендации Минздрава России/).waitFor();
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1), true, "clinical library fits a phone viewport");
-  console.log("A3.8 server practice UI PASS: authenticated server source, seven-day schedule, off-days, exceptions, reset, clinical library, desktop/mobile tour, no field/button overlap, repeat entry.");
+  console.log("A3.8 server practice UI PASS: server-confirmed draft unlock, failed-save lock, explicit publication, Support/Health desktop/mobile tours.");
 } finally {
   await browser?.close();
   server.kill("SIGTERM");

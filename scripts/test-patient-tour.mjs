@@ -47,6 +47,7 @@ const booking = readFileSync(new URL("../src/pages/specialist/PracticePatientBoo
 const controller = readFileSync(new URL("../src/components/PatientCabinetTour.jsx", import.meta.url), "utf8");
 const shared = readFileSync(new URL("../src/components/GuidedTour.jsx", import.meta.url), "utf8");
 const css = readFileSync(new URL("../src/components/PatientCabinetTour.css", import.meta.url), "utf8");
+const sharedCss = readFileSync(new URL("../src/components/GuidedTour.css", import.meta.url), "utf8");
 
 assert.ok(app.includes('<PatientCabinetTour profile="support"'));
 assert.ok(health.includes('<PatientCabinetTour profile="health"'));
@@ -55,6 +56,14 @@ for (const target of ["patient-overview", "patient-diary", "patient-ai", "patien
 }
 assert.ok(shared.includes('aria-modal="false"'), "tour does not trap interaction with highlighted controls");
 assert.ok(shared.includes("scrollIntoView"), "real targets are brought into view");
+assert.ok(controller.includes("reserveMobileSpace"), "patient tour enables safe mobile form handling");
+assert.ok(shared.includes("data-tour-mobile-state"), "tour exposes compact and expanded mobile states");
+assert.ok(shared.includes("guided-tour-compact"), "focused mobile inputs collapse the tour to a strip");
+assert.ok(!shared.includes('{ display: "none" }'), "focused inputs do not hide the tour");
+assert.ok(sharedCss.includes("max-height:190px"), "mobile baseline height is increased by 20 CSS pixels");
+assert.ok(sharedCss.includes("position:sticky"), "tour header and actions remain reachable when scrolling is unavoidable");
+assert.ok(sharedCss.includes("safe-area-inset-bottom"), "tour actions preserve the iPhone safe area");
+assert.ok(sharedCss.includes("100dvh"), "tour follows dynamic Safari viewport height");
 assert.ok(css.includes("prefers-reduced-motion:reduce"), "patient invitation respects reduced motion");
 assert.ok(!controller.includes("fetch("), "tour controller performs no API or medical writes");
 assert.ok(!controller.includes("reservePracticeBooking"), "tour never creates a booking");

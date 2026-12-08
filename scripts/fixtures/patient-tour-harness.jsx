@@ -31,8 +31,8 @@ function DemoCabinet() {
       </header>
       <section data-tour-target="patient-diary" style={panelStyle}>
         <h2>Дневник</h2>
-        <label>Запись дня<input style={fieldStyle} defaultValue="Без изменений" /></label>
-        <button type="button">Открыть дневник</button>
+        <label>Запись дня<input data-testid="fixture-diary-input" style={fieldStyle} defaultValue="Без изменений" /></label>
+        <button type="button" data-testid="fixture-diary-save">Сохранить запись</button>
       </section>
       <section data-tour-target="patient-ai" style={panelStyle}>
         <h2>Общение</h2>

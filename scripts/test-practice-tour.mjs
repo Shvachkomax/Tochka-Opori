@@ -7,6 +7,8 @@ assert.equal(tourStepReady(0,{places:1,dirty:true}),false);
 assert.equal(tourStepReady(0,{places:1,dirty:false}),true);
 assert.equal(tourStepReady(1,{offers:1,dirty:false}),true);
 assert.equal(tourStepReady(1,{offers:0}),false);
+assert.equal(tourStepReady(1,{offers:0,savedServices:1,dirty:false}),true);
+assert.equal(tourStepReady(1,{offers:1,savedServices:0,dirty:false}),false);
 assert.equal(tourStepReady(2,{events:1,scheduleDirty:true}),false);
 assert.equal(tourStepReady(2,{events:1,scheduleDirty:false}),true);
 assert.notEqual(tourStorageKey("expertA"),tourStorageKey("expertB"));
@@ -26,7 +28,9 @@ assert.ok(sharedTourSource.includes('side === "right"'),"tour chooses available 
 assert.ok(sharedTourSource.includes("window.visualViewport"),"tour follows the visible iPhone viewport");
 assert.ok(sharedTourSource.includes('position: "fixed"'),"mobile tour stays inside the visible viewport");
 assert.ok(sharedTourSource.includes('document.addEventListener("focusin"'),"mobile tour yields to an active form field");
-assert.ok(sharedTourSource.includes("data-tour-input-suspended"),"mobile input suspension is exposed for browser verification");
+assert.ok(sharedTourSource.includes("data-tour-mobile-state"),"mobile compact/expanded state is exposed for browser verification");
+assert.ok(sharedTourSource.includes("guided-tour-compact"),"mobile input uses a compact strip instead of hiding the tour");
+assert.ok(!sharedTourSource.includes('{ display: "none" }'),"mobile input never hides the tour completely");
 
 
 assert.equal(shouldInviteToPracticeTour(),true);
@@ -45,7 +49,11 @@ assert.ok(tourCss.includes("prefers-reduced-motion:reduce"),"reduced motion disa
 assert.ok(tourCss.includes("42dvh"),"mobile tour height follows the dynamic viewport");
 assert.ok(tourCss.includes("safe-area-inset-bottom"),"tour actions preserve the iPhone safe area");
 const specialistCss=readFileSync(new URL("../src/pages/specialist/SpecialistCabinet.css",import.meta.url),"utf8");
+const serverPractice=readFileSync(new URL("../src/pages/specialist/PracticeBookingPanel.jsx",import.meta.url),"utf8");
+assert.ok(serverPractice.includes("onSaved(result.service)"),"tour reacts only to a server-confirmed saved service");
+assert.ok(serverPractice.includes("savedServices: services.length"),"server draft services complete the service step");
+assert.ok(!serverPractice.includes("savedServices: activeServices.length"),"tour completion does not require publication");
 assert.ok(specialistCss.includes('input:not([type="checkbox"]):not([type="radio"])'),"mobile text controls do not stretch checkbox controls");
 assert.ok(specialistCss.includes("font-size: 16px"),"mobile form controls avoid iOS focus zoom");
 assert.ok(specialistCss.includes("box-sizing: border-box"),"mobile form controls stay inside their container");
-console.log("A3.6 product tour: PASS (steps, completion, single save, smart invitation, reduced motion)");
+console.log("A3.6 product tour: PASS (server-confirmed draft completion, explicit publication, steps, mobile safety)");

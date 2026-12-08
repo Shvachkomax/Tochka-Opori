@@ -155,6 +155,7 @@ export default function PatientCabinetTour({ profile, scope }) {
           dialogLabel="Знакомство с кабинетом пациента"
           dialogTestId={`patient-tour-dialog-${normalizedProfile}`}
           nextTestId={`patient-tour-next-${normalizedProfile}`}
+          reserveMobileSpace
         />
       )}
     </div>

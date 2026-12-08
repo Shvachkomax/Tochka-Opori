@@ -118,25 +118,54 @@ try {
   assert(tourBox.y + tourBox.height <= visibleViewport.top + visibleViewport.height + 1, "tour remains above the phone viewport bottom");
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1), true, "tour does not create horizontal overflow");
   const placeName = page.getByTestId("a2-place-name");
+  await placeName.fill("A39 mobile draft");
   await placeName.focus();
-  await page.getByTestId("mp-tour-dialog").waitFor({ state: "hidden" });
-  assert.equal(await page.getByTestId("mp-tour-dialog").getAttribute("data-tour-input-suspended"), "true", "tour is suspended while the iPhone form field is active");
+  await page.waitForFunction(() => document.querySelector('[data-testid="mp-tour-dialog"]')?.getAttribute("data-tour-mobile-state") === "compact");
+  await page.getByTestId("mp-tour-dialog").waitFor({ state: "visible" });
+  assert.equal(await page.getByTestId("mp-tour-dialog").getAttribute("data-tour-mobile-state"), "compact", "tour becomes a compact strip while the iPhone form field is active");
   await page.setViewportSize({ width: 390, height: 480 });
-  await page.getByTestId("mp-tour-dialog").waitFor({ state: "hidden" });
-  assert.equal(await page.getByTestId("mp-tour-dialog").getAttribute("data-tour-input-suspended"), "true", "tour stays suspended when the virtual keyboard contracts the viewport");
+  await page.waitForFunction(() => document.querySelector('[data-testid="mp-tour-dialog"]')?.getAttribute("data-tour-mobile-state") === "compact");
+  assert.equal(await page.getByTestId("mp-tour-dialog").getAttribute("data-tour-mobile-state"), "compact", "tour stays compact when the virtual keyboard contracts the viewport");
   assert.equal(await page.locator(".mp-tour-spotlight").count(), 0, "tour spotlight is removed while typing");
-  const inputMetrics = await placeName.evaluate((element) => ({
-    fontSize: getComputedStyle(element).fontSize,
-    boxSizing: getComputedStyle(element).boxSizing,
-    right: element.getBoundingClientRect().right,
-  }));
+  const inputMetrics = await page.evaluate(() => {
+    const input = document.querySelector('[data-testid="a2-place-name"]');
+    const save = document.querySelector('[data-testid="a2-place-save"]');
+    const dialog = document.querySelector('[data-testid="mp-tour-dialog"]');
+    const rect = (element) => {
+      const value = element?.getBoundingClientRect();
+      return value ? { left: value.left, right: value.right, top: value.top, bottom: value.bottom, height: value.height } : null;
+    };
+    const overlaps = (a, b) => Boolean(a && b
+      && Math.min(a.right, b.right) > Math.max(a.left, b.left)
+      && Math.min(a.bottom, b.bottom) > Math.max(a.top, b.top));
+    const inputRect = rect(input);
+    const saveRect = rect(save);
+    const dialogRect = rect(dialog);
+    const viewportTop = window.visualViewport?.offsetTop || 0;
+    const viewportBottom = viewportTop + (window.visualViewport?.height || window.innerHeight);
+    return {
+      fontSize: getComputedStyle(input).fontSize,
+      boxSizing: getComputedStyle(input).boxSizing,
+      right: inputRect.right,
+      dialogHeight: dialogRect.height,
+      dialogInsideViewport: dialogRect.top >= viewportTop && dialogRect.bottom <= viewportBottom + 1,
+      overlapsInput: overlaps(dialogRect, inputRect),
+      overlapsSave: overlaps(dialogRect, saveRect),
+    };
+  });
   assert.equal(inputMetrics.fontSize, "16px", "mobile field avoids Safari focus zoom");
   assert.equal(inputMetrics.boxSizing, "border-box", "mobile field includes padding in its width");
   assert(inputMetrics.right <= 390, "active mobile field stays inside the viewport");
+  assert(inputMetrics.dialogHeight <= 56.5, "compact specialist strip has a bounded height");
+  assert.equal(inputMetrics.dialogInsideViewport, true, "compact specialist strip follows Visual Viewport");
+  assert.equal(inputMetrics.overlapsInput, false, "compact specialist strip does not cover the active input");
+  assert.equal(inputMetrics.overlapsSave, false, "compact specialist strip does not cover the save button");
   await page.setViewportSize({ width: 390, height: 844 });
-  await placeName.evaluate((element) => element.blur());
-  await page.getByTestId("mp-tour-dialog").waitFor({ state: "visible" });
-  assert.equal(await page.getByTestId("mp-tour-dialog").getAttribute("data-tour-input-suspended"), "false", "tour resumes at the same step after typing");
+  await page.getByRole("button", { name: "Развернуть", exact: true }).click();
+  await page.waitForFunction(() => document.querySelector('[data-testid="mp-tour-dialog"]')?.getAttribute("data-tour-mobile-state") === "expanded");
+  assert.equal(await page.getByTestId("mp-tour-dialog").getAttribute("data-tour-mobile-state"), "expanded", "tour resumes at the same step after typing");
+  await page.getByText("Экскурсия · шаг 1 из 3", { exact: true }).waitFor();
+  assert.equal(await placeName.inputValue(), "A39 mobile draft", "specialist form state survives compact mode");
   console.log("A3.9 browser PASS: all-directions patients, aggregate calendar, module-specific card and mobile layout.");
 } finally {
   await browser?.close();

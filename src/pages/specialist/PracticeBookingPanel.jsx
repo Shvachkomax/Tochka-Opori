@@ -110,13 +110,13 @@ function ServiceForm({ item, places, organizationId, module, allowedModules, onS
     if (format === "offline" && !placeId) { setError("Для очного приёма выберите место работы."); return; }
     setBusy(true); setError("");
     try {
-      await callPractice("savePracticeService", {
+      const result = await callPractice("savePracticeService", {
         id: item?.id, name, price_kop: Math.round(Number(price) * 100), duration_min: Number(duration),
         place_id: format === "offline" ? placeId : null, format, modules, module, is_active: isActive, organization_id: organizationId,
       });
       setName(""); setPrice(""); setDuration("60"); setPlaceId(""); setFormat("offline");
       setIsActive(false); setModules(defaultModules);
-      await onSaved(); onCancel?.();
+      await onSaved(result.service); onCancel?.();
     } catch (err) { setError(err.message); } finally { setBusy(false); }
   }
   return <form onSubmit={submit} data-testid="a2-service-form">
@@ -289,6 +289,18 @@ export default function PracticeBookingPanel({
     setLoading(false);
   }, [organizationId, module, bookingScope, financeScope, onBookingsChange]);
   useEffect(() => { reload(); }, [reload]);
+  const refreshAfterServiceSave = useCallback(async (savedService) => {
+    if (savedService?.id) {
+      setServices((current) => {
+        const index = current.findIndex((service) => service.id === savedService.id);
+        if (index < 0) return [...current, savedService];
+        const next = [...current];
+        next[index] = savedService;
+        return next;
+      });
+    }
+    await reload();
+  }, [reload]);
 
   async function mutate(action, payload, success) {
     setError(""); setInfo("");
@@ -390,7 +402,7 @@ export default function PracticeBookingPanel({
         <button type="button" onClick={() => setEditingService(service)} style={{ ...secondaryStyle, marginLeft: 8 }}>Редактировать</button>
         {service.is_active && <button type="button" onClick={() => mutate("deactivatePracticeService", { id: service.id }, "Публикация услуги остановлена.")} style={{ ...secondaryStyle, marginLeft: 6 }}>Снять с публикации</button>}
       </div>)}
-      <ServiceForm key={editingService?.id || `new-service-${module}`} item={editingService} places={places} organizationId={organizationId} module={module} allowedModules={serviceAllowedModules} onSaved={reload} onCancel={() => setEditingService(null)} />
+      <ServiceForm key={editingService?.id || `new-service-${module}`} item={editingService} places={places} organizationId={organizationId} module={module} allowedModules={serviceAllowedModules} onSaved={refreshAfterServiceSave} onCancel={() => setEditingService(null)} />
     </div>}
 
     {showCalendar && <div data-tour-target="calendar">
@@ -451,6 +463,6 @@ export default function PracticeBookingPanel({
       onNext={() => currentTourStep === 2 ? finishTour() : changeTourStep(currentTourStep + 1)}
       onSkip={() => currentTourStep === 2 ? finishTour() : changeTourStep(currentTourStep + 1)}
       onClose={closeTour}
-      ready={tourStepReady(currentTourStep, { places: places.length, offers: activeServices.length, events: weeklyAvailability.filter((entry) => entry.is_active !== false).length, dirty: false, scheduleDirty: false })} />}
+      ready={tourStepReady(currentTourStep, { places: places.length, savedServices: services.length, events: weeklyAvailability.filter((entry) => entry.is_active !== false).length, dirty: false, scheduleDirty: false })} />}
   </section>;
 }
