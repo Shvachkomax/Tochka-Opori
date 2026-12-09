@@ -2,6 +2,8 @@ import HealthLiveConversation from "./HealthLiveConversation.jsx";
 import React, { useState, useMemo, useEffect, useRef } from "react";
 import { createVoiceRecording, isUsableVoiceBlob } from "./lib/voiceRecording.js";
 import { getClientToken } from "./lib/clientToken.js";
+import PatientCabinetTour from "./components/PatientCabinetTour.jsx";
+import { readWalletBalance } from "./lib/walletBalance.js";
 
 function getLocalDateString() {
   const d = new Date();
@@ -180,6 +182,7 @@ export default function HealthCabinet({
   onOpenServiceRequests,
   onUpdateDisplayName,
 }) {
+  const walletBalance = readWalletBalance(wallet);
   const [showRotateConfirm, setShowRotateConfirm] = useState(false);
   const [newCode, setNewCode] = useState(null);
   const [rotating, setRotating] = useState(false);
@@ -198,13 +201,9 @@ export default function HealthCabinet({
   useEffect(() => {
     async function loadPlateHistory() {
       try {
-        let token;
-        try { token = await getClientToken("body", "session"); } catch {}
-        const hdrs = { "Content-Type": "application/json" };
-        if (token) hdrs["Authorization"] = `Bearer ${token}`;
         const res = await fetch("/api/session", {
           method: "POST",
-          headers: hdrs,
+          headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ action: "getBodyPlateHistory", session_id: sessionId, access_token: accessToken, period_days: plateHistoryDays }),
         });
         const data = await res.json();
@@ -218,13 +217,9 @@ export default function HealthCabinet({
   useEffect(() => {
     async function loadInsights() {
       try {
-        let token;
-        try { token = await getClientToken("body", "session"); } catch {}
-        const hdrs = { "Content-Type": "application/json" };
-        if (token) hdrs["Authorization"] = `Bearer ${token}`;
         const res = await fetch("/api/session", {
           method: "POST",
-          headers: hdrs,
+          headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ action: "getBodyInsights", session_id: sessionId, access_token: accessToken }),
         });
         const data = await res.json();
@@ -284,15 +279,11 @@ export default function HealthCabinet({
     async function loadAllWeekly() {
       setWeeklyLoading(true);
       try {
-        let token;
-        try { token = await getClientToken("body", "session"); } catch {}
-        const hdrs = { "Content-Type": "application/json" };
-        if (token) hdrs["Authorization"] = `Bearer ${token}`;
         const results = await Promise.all(
           weekRanges.map(async (range) => {
             const res = await fetch("/api/session", {
               method: "POST",
-              headers: hdrs,
+              headers: { "Content-Type": "application/json" },
               body: JSON.stringify({ action: "getBodyWeeklySummary", session_id: sessionId, access_token: accessToken, period_start: range.period_start, period_end: range.period_end }),
             });
             const data = await res.json();
@@ -318,13 +309,9 @@ export default function HealthCabinet({
     setWeeklyLoading(true);
     setWeeklyError("");
     try {
-      let token;
-      try { token = await getClientToken("body", "session"); } catch {}
-      const hdrs = { "Content-Type": "application/json" };
-      if (token) hdrs["Authorization"] = `Bearer ${token}`;
       const res = await fetch("/api/session", {
         method: "POST",
-        headers: hdrs,
+        headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ action: "generateBodyWeeklySummary", session_id: sessionId, access_token: accessToken, period_start, period_end }),
       });
       const data = await res.json();
@@ -385,12 +372,8 @@ export default function HealthCabinet({
   useEffect(() => {
     async function loadHealthContext() {
       try {
-        let token;
-        try { token = await getClientToken("body", "session"); } catch {}
-        const hdrs = { "Content-Type": "application/json" };
-        if (token) hdrs["Authorization"] = `Bearer ${token}`;
         const res = await fetch("/api/session", {
-          method: "POST", headers: hdrs,
+          method: "POST", headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ action: "getBodyHealthContext", session_id: sessionId, access_token: accessToken }),
         });
         const data = await res.json();
@@ -412,13 +395,9 @@ export default function HealthCabinet({
     if (!sessionId || !accessToken) return;
     async function loadChat() {
       try {
-        let token;
-        try { token = await getClientToken("body", "session"); } catch {}
-        const hdrs = { "Content-Type": "application/json" };
-        if (token) hdrs["Authorization"] = `Bearer ${token}`;
         const res = await fetch("/api/session", {
           method: "POST",
-          headers: hdrs,
+          headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ action: "getBodyAiChat", session_id: sessionId, access_token: accessToken, limit: 20 }),
         });
         const data = await res.json();
@@ -444,14 +423,10 @@ export default function HealthCabinet({
     requestAnimationFrame(() => { setTimeout(() => scrollToChatBottom(false), 0); });
 
     try {
-      let token;
-      try { token = await getClientToken("body", "session"); } catch {}
-      const hdrs = { "Content-Type": "application/json" };
-      if (token) hdrs["Authorization"] = `Bearer ${token}`;
       setChatDebug("api " + "request...");
       const res = await fetch("/api/session", {
         method: "POST",
-        headers: hdrs,
+        headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ action: "sendBodyAiMessage", session_id: sessionId, access_token: accessToken, message_text: msg }),
       });
       const data = await res.json();
@@ -582,13 +557,9 @@ export default function HealthCabinet({
 
   async function dismissInsight(insightId) {
     try {
-      let token;
-      try { token = await getClientToken("body", "session"); } catch {}
-      const hdrs = { "Content-Type": "application/json" };
-      if (token) hdrs["Authorization"] = `Bearer ${token}`;
       await fetch("/api/session", {
         method: "POST",
-        headers: hdrs,
+        headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ action: "dismissBodyInsight", session_id: sessionId, access_token: accessToken, insight_id: insightId }),
       });
       setInsights(prev => prev.filter(i => i.id !== insightId));
@@ -656,7 +627,7 @@ export default function HealthCabinet({
   const today = new Date().toISOString().slice(0, 10);
 
   return (
-    <div style={{ width: "100%" }}>
+    <div style={{ width: "100%" }} data-tour-container>
       {import.meta.env.VITE_HEALTH_LIVE_ENABLED === 'true' && <div className="health-talk-entry">
         <div><strong>Живое общение · тест</strong><p>Расскажите о вашем дне, питании и самочувствии. До 3 минут.</p></div>
         <button disabled={chatLoading || recording || transcribing} onClick={() => setLiveOpen(true)}>Живое общение</button>
@@ -665,7 +636,7 @@ export default function HealthCabinet({
 
 
       {/* Compact Header */}
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "12px 0", marginBottom: 16, borderBottom: "1px solid #e8e2d8" }}>
+      <div data-tour-target="patient-overview" style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "12px 0", marginBottom: 16, borderBottom: "1px solid #e8e2d8" }}>
         <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
           <div style={{ width: 32, height: 32, borderRadius: 8, background: "#7D9A89", display: "flex", alignItems: "center", justifyContent: "center", color: "#fff", fontSize: 14, fontWeight: 700 }}>О</div>
           <div>
@@ -676,10 +647,12 @@ export default function HealthCabinet({
         <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
           {wallet && (
             <div style={{ fontSize: 13, color: "#5f574f" }}>
-              <span style={{ color: "#8a7e72" }}>Баланс </span>
-              <span style={{ fontWeight: 700 }}>{Number(wallet.balance_total ?? 0).toLocaleString()}</span>
-              <span style={{ color: "#8a7e72", marginLeft: 8 }}>Доступно {Number(wallet.available_credits ?? 0).toLocaleString()}</span>
-              {(wallet.reserved_credits ?? 0) > 0 && <span style={{ color: "#8a7e72", marginLeft: 8 }}>Резерв {Number(wallet.reserved_credits).toLocaleString()}</span>}
+              {walletBalance ? <>
+                <span style={{ color: "#8a7e72" }}>Баланс </span>
+                <span style={{ fontWeight: 700 }}>{walletBalance.total.toLocaleString("ru-RU")}</span>
+                <span style={{ color: "#8a7e72", marginLeft: 8 }}>Доступно {walletBalance.available.toLocaleString("ru-RU")}</span>
+                {walletBalance.reserved !== null && walletBalance.reserved > 0 && <span style={{ color: "#8a7e72", marginLeft: 8 }}>Резерв {walletBalance.reserved.toLocaleString("ru-RU")}</span>}
+              </> : "Баланс временно недоступен"}
             </div>
           )}
           <div style={{ fontSize: 13, color: "#8a7e72" }}>
@@ -691,8 +664,10 @@ export default function HealthCabinet({
         </div>
       </div>
 
+      <PatientCabinetTour profile="health" scope={sessionId} />
+
       {/* Today CTA */}
-      <div style={{ marginBottom: 20 }}>
+      <div data-tour-target="patient-diary" style={{ marginBottom: 20 }}>
         <button onClick={onNewDiary} style={{ width: "100%", padding: "14px 22px", borderRadius: 14, border: 0, background: "#7D9A89", color: "#fff", fontWeight: 700, fontSize: 15, cursor: "pointer", fontFamily: "inherit" }}>
           {todayLog ? "Изменить запись сегодня" : "Заполнить дневник"}
         </button>
@@ -819,7 +794,7 @@ export default function HealthCabinet({
       )}
 
       {/* AI Companion — always visible */}
-      <div style={{ marginBottom: 24, background: "#FAF6EF", border: "1px solid rgba(46,42,37,.1)", borderRadius: 16, padding: 20 }}>
+      <div data-tour-target="patient-ai" style={{ marginBottom: 24, background: "#FAF6EF", border: "1px solid rgba(46,42,37,.1)", borderRadius: 16, padding: 20 }}>
         <div style={{ fontSize: 17, fontWeight: 700, color: "#2f2925", marginBottom: 4 }}>Спросить AI-компаньона</div>
         <div style={{ fontSize: 13, color: "#7A7268", marginBottom: 12 }}>
           Можно задать вопрос о питании, активности, сне, дневнике или самочувствии.
@@ -1245,7 +1220,7 @@ export default function HealthCabinet({
       )}
 
       {/* Health Context */}
-      <div style={{ marginBottom: 24, padding: 16, borderRadius: 12, border: "1px solid #e8e2d8", background: "#faf6ef" }}>
+      <div data-tour-target="patient-health" style={{ marginBottom: 24, padding: 16, borderRadius: 12, border: "1px solid #e8e2d8", background: "#faf6ef" }}>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 8 }}>
           <div style={{ fontSize: 15, fontWeight: 600, color: "#2f2925" }}>Здоровье, анализы и препараты</div>
         </div>

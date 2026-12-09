@@ -1,5 +1,4 @@
 import React, { useState, useEffect } from "react";
-import { getClientToken } from "./lib/clientToken.js";
 import { getBodySession } from "./lib/sessionAccess.js";
 
 export default function BodyDayView({ logDate, onEdit, onBack }) {
@@ -17,13 +16,9 @@ export default function BodyDayView({ logDate, onEdit, onBack }) {
         return;
       }
       try {
-        let token;
-        try { token = await getClientToken("body", "session"); } catch {}
-        const hdrs = { "Content-Type": "application/json" };
-        if (token) hdrs["Authorization"] = `Bearer ${token}`;
         const res = await fetch("/api/session", {
           method: "POST",
-          headers: hdrs,
+          headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ action: "getBodyDiaryDay", session_id: saved.sessionId, access_token: saved.accessToken, log_date: logDate }),
         });
         const data = await res.json();

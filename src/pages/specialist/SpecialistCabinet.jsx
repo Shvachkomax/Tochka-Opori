@@ -1,17 +1,23 @@
+import MedicalRecordPanel from "./MedicalRecordPanel.jsx";
 import React, { useState, useEffect, useCallback, useRef } from "react";
 import SpecialistMedicationOrders from "../../SpecialistMedicationOrders.jsx";
 import PatientReportedMedicationSummary from "../../PatientReportedMedicationSummary.jsx";
-import { buildSpecialistContextKey, isCurrentSpecialistContext } from "./specialistContext.js";
+import {
+  buildSpecialistContextKey,
+  isCurrentSpecialistContext,
+  resolveAllowedSpecialistModule,
+  resolveInitialSpecialistModule,
+} from "./specialistContext.js";
 import { APP_BRAND } from "../../lib/appBrand.js";
-import PartnerProgram from "./PartnerProgram.jsx";
 import ClinicalTimelinePanel from "./ClinicalTimelinePanel.jsx";
-import MyPracticePilot from "./MyPracticePilot.jsx";
 import PracticeBookingPanel from "./PracticeBookingPanel.jsx";
+import { tourStorageKey } from "../../../lib/my-practice/onboarding-tour.js";
+import "./SpecialistCabinet.css";
 
 // ── Styles ────────────────────────────────────────────────
 
 const S = {
-  page: { minHeight: "100vh", background: "#F6F0E7", color: "#2E2A25", fontFamily: "Inter, system-ui, sans-serif", padding: 32 },
+  page: { minHeight: "100dvh", background: "#F6F0E7", color: "#2E2A25", fontFamily: "Inter, system-ui, sans-serif" },
   card: { background: "#fff", border: "1px solid rgba(46,42,37,.1)", borderRadius: 20, padding: 28, marginBottom: 20 },
   input: { width: "100%", border: "1px solid rgba(46,42,37,.15)", borderRadius: 12, background: "#fff", color: "#2E2A25", padding: "12px 14px", fontSize: 14, outline: "none" },
   btn: { width: "100%", border: 0, borderRadius: 14, padding: "14px", fontWeight: 800, fontSize: 15, cursor: "pointer", color: "#fff" },
@@ -20,10 +26,10 @@ const S = {
   btnSecondary: { width: "auto", border: "1px solid rgba(46,42,37,.15)", borderRadius: 10, background: "transparent", color: "#7A7268", padding: "8px 16px", fontSize: 13, cursor: "pointer" },
   label: { fontSize: 13, color: "#7A7268", marginBottom: 6, display: "block" },
   small: { fontSize: 12, color: "#7A7268", lineHeight: 1.5 },
-  radio: { display: "flex", alignItems: "center", gap: 10, padding: "10px 14px", border: "1px solid rgba(46,42,37,.12)", borderRadius: 12, cursor: "pointer", fontSize: 14, marginBottom: 8 },
+  radio: { display: "flex", alignItems: "center", gap: 10, minWidth: 0, padding: "10px 14px", border: "1px solid rgba(46,42,37,.12)", borderRadius: 12, cursor: "pointer", fontSize: 14, marginBottom: 8, overflowWrap: "anywhere" },
   radioActive: { border: "2px solid #B85C4A", background: "rgba(184,92,74,.04)" },
-  moduleRow: { display: "flex", gap: 10, marginBottom: 20 },
-  moduleBtn: { flex: 1, border: "1px solid rgba(46,42,37,.12)", borderRadius: 12, padding: "12px 14px", background: "#fff", cursor: "pointer", fontSize: 14, textAlign: "center" },
+  moduleRow: { display: "grid", gridTemplateColumns: "repeat(3, minmax(0, 1fr))", gap: 10, minWidth: 0, marginBottom: 20 },
+  moduleBtn: { minWidth: 0, border: "1px solid rgba(46,42,37,.12)", borderRadius: 12, padding: "12px 14px", background: "#fff", cursor: "pointer", fontSize: 14, lineHeight: 1.3, textAlign: "center", overflowWrap: "anywhere" },
   moduleBtnActive: { border: "2px solid #B85C4A", background: "rgba(184,92,74,.04)", fontWeight: 700 },
   divider: { borderTop: "1px solid rgba(46,42,37,.08)", margin: "20px 0" },
   actionBtn: { padding: "5px 12px", borderRadius: 8, border: "1px solid rgba(46,42,37,.15)", background: "#fff", color: "#2E2A25", cursor: "pointer", fontSize: 12, fontWeight: 600 },
@@ -84,6 +90,13 @@ function SpecialistBrand() {
 
 function SpecialistPilotNotice() { return null; }
 
+function initialSpecialistModule() {
+  let storedModule = "support";
+  try { storedModule = sessionStorage.getItem("specialist_module") || "support"; } catch {}
+  const search = typeof window === "undefined" ? "" : window.location.search;
+  return resolveInitialSpecialistModule({ search, storedModule });
+}
+
 // ── Component ─────────────────────────────────────────────
 
 export default function SpecialistCabinet() {
@@ -93,15 +106,17 @@ export default function SpecialistCabinet() {
   const [loginCode, setLoginCode] = useState("");
   const [loggingIn, setLoggingIn] = useState(false);
   const [toast, setToast] = useState({ message: "", type: "" });
-  const [serverBookings, setServerBookings] = useState(null);
 
   // Working context (NOT secrets — sessionStorage is fine)
   const [orgId, setOrgId] = useState(() => {
     try { return sessionStorage.getItem("specialist_org_id") || null; } catch { return null; }
   });
-  const [module, setModule] = useState(() => {
-    try { return sessionStorage.getItem("specialist_module") || "support"; } catch { return "support"; }
-  });
+  const [module, setModule] = useState(initialSpecialistModule);
+  const [activeScreen, setActiveScreen] = useState("overview");
+  const [clientSearch, setClientSearch] = useState("");
+  const [clientModuleFilter, setClientModuleFilter] = useState("all");
+  const [practiceTour, setPracticeTour] = useState({ active: false, step: 0 });
+  const pendingClientRef = useRef(null);
 
   const showToast = useCallback((message, type = "success") => {
     setToast({ message, type });
@@ -173,7 +188,6 @@ export default function SpecialistCabinet() {
     setServiceRequestUpdating(null);
     setServiceRequestPendingAction(null);
     setServiceRequestFeedback({});
-    setServerBookings(null);
     setServiceRequestsFilter("all");
     setClients([]);
     setClientsLoading(false);
@@ -213,15 +227,11 @@ export default function SpecialistCabinet() {
               try { sessionStorage.removeItem("specialist_org_id"); } catch {}
             }
           }
-          // Validate persisted module against allowed_modules
+          // Prefer an explicit ?module= deep link, then validate it against entitlements.
           const allowed = data.expert?.allowed_modules || ["support"];
-          const stored = sessionStorage.getItem("specialist_module") || "support";
-          if (!allowed.includes(stored)) {
-            const fallback = allowed[0] || "support";
-            setModule(fallback);
-            try { sessionStorage.setItem("specialist_module", fallback); } catch {}
-            clearSelectedClientDetail();
-          }
+          const selectedModule = resolveAllowedSpecialistModule(initialSpecialistModule(), allowed);
+          setModule(selectedModule);
+          try { sessionStorage.setItem("specialist_module", selectedModule); } catch {}
         } else if (!cancelled && res.status !== 401 && res.status !== 403) {
           setAuthError({ kind: "server", message: data.error || "Не удалось загрузить кабинет специалиста." });
         }
@@ -264,7 +274,14 @@ export default function SpecialistCabinet() {
         const data = await res.json();
         if (!cancelled) {
           if (data.ok) {
-            setClients(data.clients || []);
+            const nextClients = data.clients || [];
+            setClients(nextClients);
+            const pending = pendingClientRef.current;
+            if (pending && pending.module === module && nextClients.some((client) => client.client_ref === pending.client_ref)) {
+              pendingClientRef.current = null;
+              setSelectedClient(pending.client_ref);
+              setDetailRefreshKey((key) => key + 1);
+            }
           } else {
             setClientsError(data.error || "Ошибка загрузки");
             setClients([]);
@@ -285,7 +302,7 @@ export default function SpecialistCabinet() {
   // ── Fetch client detail when selected ─────────────────────
 
   useEffect(() => {
-    if (!auth || !selectedClient) {
+    if (!auth || !selectedClient || module === "all") {
       setClientDetail(null);
       return;
     }
@@ -383,14 +400,11 @@ export default function SpecialistCabinet() {
       if (data.ok) {
         invalidateSpecialistContext();
         setAuth({ expert: data.expert, memberships: data.memberships });
-        // Validate stored module against allowed_modules
+        // Prefer an explicit ?module= deep link, then validate it against entitlements.
         const allowed = data.expert?.allowed_modules || ["support"];
-        const stored = sessionStorage.getItem("specialist_module") || "support";
-        if (!allowed.includes(stored)) {
-          const fallback = allowed[0] || "support";
-          setModule(fallback);
-          try { sessionStorage.setItem("specialist_module", fallback); } catch {}
-        }
+        const selectedModule = resolveAllowedSpecialistModule(initialSpecialistModule(), allowed);
+        setModule(selectedModule);
+        try { sessionStorage.setItem("specialist_module", selectedModule); } catch {}
         setLoginCode("");
         showToast("Вход выполнен");
       } else {
@@ -448,10 +462,51 @@ export default function SpecialistCabinet() {
 
   function selectModule(m) {
     const allowed = auth?.expert?.allowed_modules || ["support"];
-    if (!allowed.includes(m)) return; // refuse forbidden module
+    const canSelectAll = m === "all" && allowed.includes("support") && allowed.includes("body");
+    if (!allowed.includes(m) && !canSelectAll) return; // refuse forbidden module
     invalidateSpecialistContext();
     setModule(m);
     try { sessionStorage.setItem("specialist_module", m); } catch {}
+  }
+
+  function openClient(client) {
+    setActiveScreen("patient-card");
+    if (module !== client.module) {
+      pendingClientRef.current = client;
+      selectModule(client.module);
+      return;
+    }
+    setSelectedClient(client.client_ref);
+    setDetailRefreshKey((key) => key + 1);
+  }
+
+  function practiceTourKey() {
+    return tourStorageKey(`${auth?.expert?.id || "specialist"}:${orgId || "private"}`);
+  }
+
+  function startPracticeTour() {
+    try { localStorage.setItem(practiceTourKey(), "0"); } catch {}
+    setPracticeTour({ active: true, step: 0 });
+    setActiveScreen("places");
+  }
+
+  function setPracticeTourStep(step) {
+    const next = Math.max(0, Math.min(2, Number(step) || 0));
+    try { localStorage.setItem(practiceTourKey(), String(next)); } catch {}
+    setPracticeTour({ active: true, step: next });
+    setActiveScreen(["places", "services", "calendar"][next]);
+  }
+
+  function closePracticeTour() {
+    try { localStorage.setItem(practiceTourKey(), String(practiceTour.step)); } catch {}
+    setPracticeTour((current) => ({ ...current, active: false }));
+    setActiveScreen("overview");
+  }
+
+  function finishPracticeTour() {
+    try { localStorage.removeItem(practiceTourKey()); } catch {}
+    setPracticeTour({ active: false, step: 0 });
+    setActiveScreen("overview");
   }
 
   // ── Service Requests ─────────────────────────────────────
@@ -643,6 +698,29 @@ export default function SpecialistCabinet() {
     }
   }
 
+  async function revokePatientLink(client) {
+    if (!window.confirm(`Отозвать доступ к профилю «${client.display_name}»? Связь исчезнет у пациента и специалиста.`)) return;
+    try {
+      const res = await fetch("/api/specialist", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        credentials: "same-origin",
+        body: JSON.stringify({
+          action: "revokePatientLink",
+          client_ref: client.client_ref,
+          organization_id: orgId,
+          module,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.ok) throw new Error(data.error || "Не удалось отозвать доступ");
+      setClients((current) => current.filter((item) => item.client_ref !== client.client_ref));
+      showToast("Доступ пациента отозван в обоих кабинетах");
+    } catch (error) {
+      showToast(error.message || "Ошибка сети", "error");
+    }
+  }
+
   useEffect(() => {
     if (auth) loadInvitations();
   }, [auth]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -750,7 +828,7 @@ export default function SpecialistCabinet() {
 
   if (!auth) {
     return (
-      <div style={S.page} data-testid="specialist-login">
+      <div className="specialist-page" style={S.page} data-testid="specialist-login">
         <SpecialistPilotNotice />
         <div style={{ maxWidth: 800, margin: "0 auto" }}>
           <div style={{ display: "flex", alignItems: "center", gap: 12, marginBottom: 32 }}>
@@ -799,13 +877,24 @@ export default function SpecialistCabinet() {
   const orgName = orgId
     ? memberships.find((m) => m.organization_id === orgId)?.organization_name || "Организация"
     : "Частная практика";
+  const isDualModuleSpecialist = expert.allowed_modules?.includes("support") && expert.allowed_modules?.includes("body");
+  const practiceScreen = ["overview", "calendar", "services", "places", "finance"].includes(activeScreen);
+  const filteredClients = clients.filter((client) => {
+    const matchesModule = clientModuleFilter === "all" || client.module === clientModuleFilter;
+    const needle = clientSearch.trim().toLocaleLowerCase("ru-RU");
+    return matchesModule && (!needle || String(client.display_name || "").toLocaleLowerCase("ru-RU").includes(needle));
+  });
+  const navigation = [
+    ["overview", "Обзор"], ["patients", "Пациенты"], ["calendar", "Календарь"],
+    ["services", "Услуги и цены"], ["places", "Места работы"], ["finance", "Финансы"],
+  ];
 
   return (
-    <div style={S.page} data-testid="specialist-cabinet">
+    <div className="specialist-page" style={S.page} data-testid="specialist-cabinet">
       <SpecialistPilotNotice />
-      <div style={{ maxWidth: 800, margin: "0 auto" }}>
+      <div className="specialist-page-content" style={{ maxWidth: 1180, margin: "0 auto" }}>
         {/* Header */}
-        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 32 }}>
+        <div className="specialist-header" style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 32 }}>
           <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
             <SpecialistBrand />
             <div>
@@ -816,29 +905,19 @@ export default function SpecialistCabinet() {
         </div>
 
         {/* Identity card */}
-        <div style={S.card}>
+        <div className="specialist-card" style={S.card}>
           <div style={{ fontSize: 18, fontWeight: 700, marginBottom: 4 }}>{/^QA /.test(expert.name || "") ? "Специалист" : expert.name}</div>
           <div style={{ fontSize: 13, color: "#7A7268" }}>
             {expert.specialty && expert.specialty !== "Учебная проверка" && <span>{expert.specialty}</span>}
             {expert.city && <span> · {expert.city}</span>}
           </div>
           <div data-testid="active-specialist-context" style={{ fontSize: 13, color: "#5F7D6C", marginTop: 10, fontWeight: 600 }}>
-            Рабочее пространство: {module === "body" ? "Здоровье & Стройность" : supportWorkspaceName}
+            Рабочее пространство: {module === "all" ? "Все разрешённые направления" : module === "body" ? "Здоровье & Стройность" : supportWorkspaceName} · {orgName}
           </div>
         </div>
 
-        {/* Только синтетический пилот; Preview-флаг по умолчанию выключен. */}
-        {import.meta.env.VITE_ENABLE_MY_PRACTICE_PILOT === "true" && !selectedClient && (
-          <>
-            <MyPracticePilot doctor={expert} key={`${expert.id}:${orgId || "private"}`} storageScope={`${expert.id}:${orgId || "private"}`} serverBookings={serverBookings} />
-            <div style={{ marginTop: 20 }}>
-              <PracticeBookingPanel organizationId={orgId} onBookingsChange={setServerBookings} />
-            </div>
-          </>
-        )}
-
         {/* Context selection */}
-        <div style={S.card}>
+        <div className="specialist-card specialist-context-card" style={S.card}>
           <div style={{ fontSize: 16, fontWeight: 700, marginBottom: 16 }}>Рабочее пространство</div>
 
           {/* Organization */}
@@ -847,10 +926,10 @@ export default function SpecialistCabinet() {
             style={{ ...S.radio, ...(!orgId ? S.radioActive : { cursor: "pointer" }) }}
             onClick={() => selectOrg(null)}
           >
-            <div style={{ width: 16, height: 16, borderRadius: "50%", border: `2px solid ${!orgId ? "#B85C4A" : "#ccc"}`, display: "flex", alignItems: "center", justifyContent: "center" }}>
+            <div style={{ width: 16, height: 16, flex: "0 0 16px", borderRadius: "50%", border: `2px solid ${!orgId ? "#B85C4A" : "#ccc"}`, display: "flex", alignItems: "center", justifyContent: "center" }}>
               {!orgId && <div style={{ width: 8, height: 8, borderRadius: "50%", background: "#B85C4A" }} />}
             </div>
-            Частная практика
+            <span className="specialist-option-label">Частная практика</span>
           </div>
           {memberships.map((m) => (
             <div
@@ -858,10 +937,10 @@ export default function SpecialistCabinet() {
               style={{ ...S.radio, ...(orgId === m.organization_id ? S.radioActive : {}) }}
               onClick={() => selectOrg(m.organization_id)}
             >
-              <div style={{ width: 16, height: 16, borderRadius: "50%", border: `2px solid ${orgId === m.organization_id ? "#B85C4A" : "#ccc"}`, display: "flex", alignItems: "center", justifyContent: "center" }}>
+              <div style={{ width: 16, height: 16, flex: "0 0 16px", borderRadius: "50%", border: `2px solid ${orgId === m.organization_id ? "#B85C4A" : "#ccc"}`, display: "flex", alignItems: "center", justifyContent: "center" }}>
                 {orgId === m.organization_id && <div style={{ width: 8, height: 8, borderRadius: "50%", background: "#B85C4A" }} />}
               </div>
-              {m.organization_name || "Организация"}
+              <span className="specialist-option-label">{m.organization_name || "Организация"}</span>
             </div>
           ))}
 
@@ -880,8 +959,17 @@ export default function SpecialistCabinet() {
             }
             // Multi-module — show switcher
             return (
-              <div style={S.moduleRow}>
+              <div className="specialist-module-grid" style={S.moduleRow}>
+                {isDualModuleSpecialist && <div
+                  className="specialist-module-button"
+                  style={{ ...S.moduleBtn, ...(module === "all" ? S.moduleBtnActive : {}) }}
+                  onClick={() => selectModule("all")}
+                  data-testid="module-all"
+                >
+                  Все направления
+                </div>}
                 <div
+                  className="specialist-module-button"
                   style={{ ...S.moduleBtn, ...(module === "support" ? S.moduleBtnActive : {}) }}
                   onClick={() => selectModule("support")}
                   data-testid="module-support"
@@ -889,6 +977,7 @@ export default function SpecialistCabinet() {
                   {supportWorkspaceName}
                 </div>
                 <div
+                  className="specialist-module-button"
                   style={{ ...S.moduleBtn, ...(module === "body" ? S.moduleBtnActive : {}) }}
                   onClick={() => selectModule("body")}
                   data-testid="module-body"
@@ -900,19 +989,47 @@ export default function SpecialistCabinet() {
           })()}
         </div>
 
+        <nav className="specialist-card specialist-workspace-nav" aria-label="Разделы кабинета" data-testid="specialist-workspace-nav" style={{ ...S.card, padding: 12, display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
+          {navigation.map(([screen, label]) => <button key={screen} type="button" data-testid={`specialist-nav-${screen}`}
+            onClick={() => { setActiveScreen(screen); if (screen !== "patient-card") clearSelectedClientDetail(); }}
+            style={{ ...S.btnSecondary, borderColor: activeScreen === screen ? "#B85C4A" : "rgba(46,42,37,.15)", color: activeScreen === screen ? "#B85C4A" : "#7A7268", fontWeight: activeScreen === screen ? 700 : 500 }}>
+            {label}
+          </button>)}
+        </nav>
 
-        {selectedClient && <ClinicalTimelinePanel
-          key={`${expert.id}:${orgId || "private"}:${module}:${selectedClient || "demo"}`}
+        {import.meta.env.VITE_ENABLE_MY_PRACTICE_PILOT === "true" && practiceScreen && !selectedClient && (
+          <div className="specialist-practice-wrap" style={{ marginBottom: 20 }}>
+            <PracticeBookingPanel
+              key={`${expert.id}:${orgId || "private"}:${module}:${activeScreen}`}
+              organizationId={orgId}
+              module={module}
+              allowedModules={expert.allowed_modules}
+              storageScope={`${expert.id}:${orgId || "private"}`}
+              section={activeScreen}
+              bookingScope={activeScreen === "calendar" ? "all" : "current"}
+              financeScope={activeScreen === "finance" ? "all" : "current"}
+              organizationName={orgName}
+              memberships={memberships}
+              onOpenClient={openClient}
+              tour={{ active: practiceTour.active, step: practiceTour.step, onStart: startPracticeTour, onStep: setPracticeTourStep, onClose: closePracticeTour, onFinish: finishPracticeTour }}
+            />
+          </div>
+        )}
+
+
+        {activeScreen === "patient-card" && selectedClient && import.meta.env.VITE_ENABLE_MY_PRACTICE_SERVER_UI === "true" && <MedicalRecordPanel
+          key={`medical:${expert.id}:${orgId || "private"}:${module}:${selectedClient}`}
+          module={module} organizationId={orgId} clientRef={selectedClient} /> }
+
+        {activeScreen === "patient-card" && selectedClient && <ClinicalTimelinePanel
+          key={`${expert.id}:${orgId || "private"}:${module}:${selectedClient || "none"}`}
           module={module}
           organizationId={orgId}
           clientRef={selectedClient}
         />}
 
-        {!selectedClient && <PartnerProgram key={`${expert.id}:${orgId || "private"}:${module}`}
-          module={module} organizationId={orgId} styles={S} />}
-
         {/* ── Service Requests ─────────────────────────── */}
-        {!selectedClient && (
+        {activeScreen === "overview" && !selectedClient && (
           <div style={S.card} data-testid="service-requests-section">
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 12 }}>
               <div style={{ fontSize: 16, fontWeight: 700 }}>Запросы</div>
@@ -973,7 +1090,7 @@ export default function SpecialistCabinet() {
         )}
 
         {/* ── Invitations ──────────────────────────────── */}
-        {!selectedClient && module === "support" && (
+        {activeScreen === "overview" && !selectedClient && module === "support" && (
           <div style={S.card} data-testid="invitations-section">
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 12 }}>
               <div style={{ fontSize: 16, fontWeight: 700 }}>Приглашения</div>
@@ -1011,7 +1128,7 @@ export default function SpecialistCabinet() {
         )}
 
         {/* Client detail or Client list */}
-        {selectedClient ? (
+        {["patients", "patient-card"].includes(activeScreen) && (selectedClient ? (
           module === "body" ? (
             <HealthClientDetail
               detail={clientDetail}
@@ -1019,7 +1136,7 @@ export default function SpecialistCabinet() {
               error={clientDetailError}
               patientReportedMedicationData={patientReportedMedicationData}
               patientReportedMedicationLoading={patientReportedMedicationLoading}
-              onBack={clearSelectedClientDetail}
+              onBack={() => { clearSelectedClientDetail(); setActiveScreen("patients"); }}
             />
           ) : (
             <ClientDetail
@@ -1028,7 +1145,7 @@ export default function SpecialistCabinet() {
               error={clientDetailError}
               tab={clientTab}
               onTabChange={setClientTab}
-              onBack={clearSelectedClientDetail}
+              onBack={() => { clearSelectedClientDetail(); setActiveScreen("patients"); }}
               profAnalysis={profAnalysis}
               profAnalysisLoading={profAnalysisLoading}
               medicationData={medicationData || { orders: [], concepts: [], can_manage: false }}
@@ -1042,25 +1159,36 @@ export default function SpecialistCabinet() {
           )
         ) : (
           <div style={S.card}>
-            <div style={{ fontSize: 16, fontWeight: 700, marginBottom: 16 }}>Мои клиенты</div>
+            <div style={{ fontSize: 16, fontWeight: 700, marginBottom: 10 }}>Мои пациенты</div>
+            <p style={{ ...S.small, marginTop: 0 }}>Профили Support и Health отображаются отдельными строками и открываются только в соответствующем направлении.</p>
+            <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginBottom: 12 }}>
+              <input value={clientSearch} onChange={(event) => setClientSearch(event.target.value)} placeholder="Поиск по разрешённому имени" aria-label="Поиск пациентов" style={{ ...S.input, flex: "1 1 220px", width: "auto", padding: "8px 10px" }} />
+              <select value={clientModuleFilter} onChange={(event) => setClientModuleFilter(event.target.value)} aria-label="Фильтр направления" style={{ ...S.input, width: "auto", padding: "8px 10px" }}>
+                <option value="all">Все направления</option>
+                <option value="support">Support</option>
+                <option value="body">Health</option>
+              </select>
+            </div>
             <div style={S.divider} />
 
             {clientsLoading ? (
               <p style={{ fontSize: 13, color: "#7A7268" }}>Загрузка...</p>
             ) : clientsError ? (
               <p style={{ fontSize: 13, color: "#991B1B" }}>{clientsError}</p>
-            ) : clients.length === 0 ? (
+            ) : filteredClients.length === 0 ? (
               <p style={{ fontSize: 13, color: "#7A7268" }}>
-                {APP_BRAND.isSupportPilot
+                {clients.length > 0
+                  ? "По выбранному фильтру пациентов нет."
+                  : APP_BRAND.isSupportPilot
                   ? "Здесь появляются пациенты после того, как они отправят запрос этому специалисту или примут ваше приглашение. Пока пациент не подтвердил связь, его разговоры и отчёты здесь не отображаются."
                   : "В этом рабочем пространстве пока нет закреплённых клиентов."}
               </p>
             ) : (
               <div>
-                {clients.map((c) => (
+                {filteredClients.map((c) => (
                   <div
                     key={c.client_ref}
-                    onClick={() => { setSelectedClient(c.client_ref); setDetailRefreshKey((k) => k + 1); }}
+                    onClick={() => openClient(c)}
                     style={{ padding: "12px 0", borderBottom: "1px solid rgba(46,42,37,.06)", cursor: "pointer" }}
                   >
                     <div style={{ fontSize: 15, fontWeight: 600, marginBottom: 2 }}>
@@ -1068,16 +1196,23 @@ export default function SpecialistCabinet() {
                     </div>
                     <div style={{ fontSize: 12, color: "#7A7268" }}>
                       {c.relationship === "primary" ? "Основной специалист" : "Совместный доступ"}
+                      <span> · {c.module === "body" ? "Health" : "Support"} · {orgName} · {c.status === "active" ? "Прикреплён" : c.status}</span>
                       {c.last_activity_at && (
                         <span> · Последняя активность: {new Date(c.last_activity_at).toLocaleDateString("ru-RU", { day: "numeric", month: "long" })}</span>
                       )}
                     </div>
+                    {c.next_appointment_at && <div style={{ fontSize: 12, color: "#5F7D6C", marginTop: 3 }}>Ближайшая запись: {new Date(c.next_appointment_at).toLocaleString("ru-RU")}</div>}
+                    <button type="button" style={{ ...S.actionBtn, marginTop: 8, marginRight: 6 }} onClick={(event) => { event.stopPropagation(); openClient(c); }}>Открыть карту</button>
+                    <button type="button" style={{ ...S.actionBtn, marginTop: 8, color: "#B85C4A" }}
+                      onClick={(event) => { event.stopPropagation(); revokePatientLink(c); }}>
+                      Отозвать доступ
+                    </button>
                   </div>
                 ))}
               </div>
             )}
           </div>
-        )}
+        ))}
 
         <div style={S.small}>Информация сервиса не заменяет медицинскую консультацию.</div>
       </div>
@@ -1185,7 +1320,7 @@ function ServiceRequestCard({ request: r, onAction, updating, pendingAction, fee
       )}
       {r.price_credits === null && r.service_code === null && (
         <div style={{ fontSize: 12, color: "#7A7268", marginTop: 4, fontStyle: "italic" }}>
-          Стоимость не зафиксирована (legacy)
+          Стоимость не зафиксирована
         </div>
       )}
 

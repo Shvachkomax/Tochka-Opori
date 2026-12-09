@@ -21,6 +21,9 @@ import ExpertCabinet from "./pages/expert/ExpertCabinet.jsx";
 import SpecialistCabinet from "./pages/specialist/SpecialistCabinet.jsx";
 import { APP_BRAND } from "./lib/appBrand.js";
 import PracticePatientBooking from "./pages/specialist/PracticePatientBooking.jsx";
+import PatientCabinetTour from "./components/PatientCabinetTour.jsx";
+import { readWalletBalance } from "./lib/walletBalance.js";
+import { resolveBodyCabinetEntryScreen } from "../lib/my-practice/patient-onboarding-tour.js";
 
 class AdminErrorBoundary extends Component {
   constructor(props) {
@@ -165,7 +168,7 @@ export default function App() {
   const [supportSessionLoading, setSupportSessionLoading] = useState(false);
   const [supportNewRequestOpen, setSupportNewRequestOpen] = useState(false);
   const [supportRequestSessionId, setSupportRequestSessionId] = useState(null);
-  const [supportNewRequest, setSupportNewRequest] = useState({ service_code: "", reason: "", message: "", preferred_date: "", time_from: "", time_to: "", comment: "" });
+  const [supportNewRequest, setSupportNewRequest] = useState({ reason: "", message: "", comment: "" });
   const [supportRequestSubmitting, setSupportRequestSubmitting] = useState(false);
   const [accessExpanded, setAccessExpanded] = useState(false);
   const [profileExpanded, setProfileExpanded] = useState(false);
@@ -1347,6 +1350,7 @@ ${doctor.replace(/===DOCTOR_REPORT===/g, "").trim().split("\n").map(l => `<p>${l
 
   async function loadBodyCabinet(enteredCode, options = {}) {
     const preferCode = options.preferCode === true;
+    const onboardingRequested = options.onboardingRequested === true;
     const saved = getBodySession();
     const accessToken = saved.accessToken;
 
@@ -1408,23 +1412,23 @@ ${doctor.replace(/===DOCTOR_REPORT===/g, "").trim().split("\n").map(l => `<p>${l
       setBodyCabinetData(cabinetData);
       setBodyDiarySessionId(effectiveSessionId);
 
-      // Check if onboarding is needed
+      // Continuation login, session restore and ordinary cabinet refresh must
+      // never be interrupted by the separate diary information flow. The
+      // onboarding screen is opened only by an explicit first-use transition.
+      if (!onboardingRequested) {
+        setBodyScreen(resolveBodyCabinetEntryScreen());
+        return;
+      }
+
+      // The first-use CTA deliberately requests the standalone onboarding.
       try {
-        let token;
-        try { token = await getClientToken("body", "session"); } catch {}
-        const hdrs = { "Content-Type": "application/json" };
-        if (token) hdrs["Authorization"] = `Bearer ${token}`;
         const onbRes = await fetch("/api/session", {
           method: "POST",
-          headers: hdrs,
+          headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ action: "getBodyOnboarding", session_id: effectiveSessionId, access_token: effectiveAccessToken }),
         });
         const onbData = await onbRes.json();
-        if (onbData.ok && !onbData.onboarding?.intro_completed) {
-          setBodyScreen("onboarding");
-        } else {
-          setBodyScreen("cabinet");
-        }
+        setBodyScreen(resolveBodyCabinetEntryScreen({ onboardingRequested, onboardingResponse: onbData }));
       } catch {
         setBodyScreen("cabinet");
       }
@@ -1704,10 +1708,6 @@ ${doctor.replace(/===DOCTOR_REPORT===/g, "").trim().split("\n").map(l => `<p>${l
       showToast("Нужен код доступа.", "error");
       return;
     }
-    if (!supportNewRequest.service_code) {
-      showToast("Выберите услугу.", "error");
-      return;
-    }
     if (!supportNewRequest.message || supportNewRequest.message.trim().length < 2) {
       showToast("Укажите сообщение.", "error");
       return;
@@ -1721,12 +1721,9 @@ ${doctor.replace(/===DOCTOR_REPORT===/g, "").trim().split("\n").map(l => `<p>${l
           action: "createSupportServiceRequest",
           session_id: APP_BRAND.isSupportPilot ? supportRequestSessionId || saved.sessionId : saved.sessionId,
           access_token: saved.accessToken,
-          service_code: supportNewRequest.service_code,
+          request_type: "question",
           reason: supportNewRequest.reason,
           message: supportNewRequest.message,
-          preferred_date: supportNewRequest.preferred_date,
-          time_from: supportNewRequest.time_from,
-          time_to: supportNewRequest.time_to,
           comment: supportNewRequest.comment,
         }),
       });
@@ -1737,7 +1734,7 @@ ${doctor.replace(/===DOCTOR_REPORT===/g, "").trim().split("\n").map(l => `<p>${l
       showToast("Запрос отправлен специалисту.", "success");
       setSupportNewRequestOpen(false);
       setSupportRequestSessionId(null);
-      setSupportNewRequest({ service_code: "", reason: "", message: "", preferred_date: "", time_from: "", time_to: "", comment: "" });
+      setSupportNewRequest({ reason: "", message: "", comment: "" });
       // Refresh cabinet to show new request
       await refreshSupportCabinet();
     } catch (e) {
@@ -2845,6 +2842,13 @@ ${doctor.replace(/===DOCTOR_REPORT===/g, "").trim().split("\n").map(l => `<p>${l
       setLoadingMessage("");
     }
 
+    const expectedReportRequestId = activeModule === "support"
+      && (dialogDepth >= 3 || crisisMode)
+      && analyzeSessionId
+      ? `support-final:${analyzeSessionId}:${dialogDepth}`
+      : null;
+    let responseData = null;
+
     try {
       const mod = activeModule || "support";
       const res = await fetchWithClientToken("/api/analyze", mod, "analyze", {
@@ -2879,7 +2883,8 @@ ${doctor.replace(/===DOCTOR_REPORT===/g, "").trim().split("\n").map(l => `<p>${l
         throw new Error(res.error || "Не удалось начать разбор. Попробуйте ещё раз.");
       }
 
-      const data = await res.json();
+      responseData = await res.json();
+      const data = responseData;
 
       if (data.type === "crisis_questions") {
         setCrisisMode(true);
@@ -2939,7 +2944,11 @@ ${doctor.replace(/===DOCTOR_REPORT===/g, "").trim().split("\n").map(l => `<p>${l
         const sid = sessionId || `session-${Date.now()}`;
         if (!sessionId) setSessionId(sid);
         setLoadingMessage("Отчёт ещё формируется. Подождите немного.");
-        await pollReportStatus(sid, (status) => finalizeReportFromStatus(status, inputText));
+        await pollReportStatus(
+          sid,
+          data.report_request_id || expectedReportRequestId,
+          (status) => finalizeReportFromStatus(status, inputText),
+        );
       } else if (data.type === "final") {
         setResult(data.report || "");
         if (data.crisis) setCrisisBlock(data.crisis);
@@ -2954,7 +2963,9 @@ ${doctor.replace(/===DOCTOR_REPORT===/g, "").trim().split("\n").map(l => `<p>${l
         const sid = sessionId || `session-${Date.now()}`;
         if (!sessionId) setSessionId(sid);
 
-        // Backend now saves the report durably. Use tokens/codes from the response.
+        // The access token was issued by /api/start-session and is already stored.
+        // A newly created continuation code is accepted only from this authorized
+        // analyze response; report polling never reissues credential material.
         if (data.public_code) setPublicCode(data.public_code);
         if (data.access_token) saveSupportSession(sid, data.access_token);
         if (data.continuation_code) setContinuationCode(data.continuation_code);
@@ -3006,7 +3017,11 @@ ${doctor.replace(/===DOCTOR_REPORT===/g, "").trim().split("\n").map(l => `<p>${l
       const msg = e.message || "";
       if (msg.includes("Failed to fetch") || msg.includes("NetworkError") || msg.includes("abort")) {
         // Connection dropped — check backend status before giving up.
-        await attemptReportRecovery(sid || sessionId, inputText, data?.report);
+        await attemptReportRecovery(
+          analyzeSessionId || sessionId,
+          inputText,
+          responseData?.report_request_id || expectedReportRequestId,
+        );
       } else if (dialogDepth < 3 || activeModule !== "support") {
         setError("Не удалось начать разбор. Попробуйте ещё раз.");
       } else {
@@ -3018,25 +3033,59 @@ ${doctor.replace(/===DOCTOR_REPORT===/g, "").trim().split("\n").map(l => `<p>${l
     }
   }
 
-  async function getReportStatus(sessionId) {
-    const res = await fetch("/api/session", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ action: "getReportStatus", sessionId }),
-    });
-    if (!res.ok) return null;
-    return await res.json();
+  function getReportStatusProof(targetSessionId) {
+    if (sessionRef.current?.sessionId === targetSessionId && sessionRef.current.accessToken) {
+      return sessionRef.current;
+    }
+    const saved = getSupportSession();
+    return saved.sessionId === targetSessionId && saved.accessToken ? saved : null;
   }
 
-  async function pollReportStatus(sessionId, onReady) {
+  async function getReportStatus(sessionId, reportRequestId) {
+    const proof = getReportStatusProof(sessionId);
+    if (!proof || !reportRequestId) {
+      return { ok: false, terminal: true, error: "Войдите снова по коду продолжения." };
+    }
+    try {
+      const res = await fetch("/api/session", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "getReportStatus",
+          module: "support",
+          sessionId,
+          reportRequestId,
+          access_token: proof.accessToken,
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        return {
+          ok: false,
+          terminal: [401, 403, 409].includes(res.status),
+          error: data.error || "Не удалось проверить статус отчёта.",
+        };
+      }
+      return data;
+    } catch {
+      return null;
+    }
+  }
+
+  async function pollReportStatus(sessionId, reportRequestId, onReady) {
     let attempts = 0;
     const maxAttempts = 60; // ~60 seconds
     while (attempts < maxAttempts) {
-      const status = await getReportStatus(sessionId);
+      const status = await getReportStatus(sessionId, reportRequestId);
       if (!status) {
         await new Promise((r) => setTimeout(r, 1000));
         attempts += 1;
         continue;
+      }
+      if (status.terminal) {
+        setError(status.error || "Не удалось подтвердить доступ к отчёту.");
+        setLoading(false);
+        return;
       }
       if (status.status === "ready" && status.type === "final") {
         onReady(status);
@@ -3055,16 +3104,21 @@ ${doctor.replace(/===DOCTOR_REPORT===/g, "").trim().split("\n").map(l => `<p>${l
     setLoading(false);
   }
 
-  async function attemptReportRecovery(sessionId, inputText, fallbackReport) {
-    if (!sessionId) {
+  async function attemptReportRecovery(sessionId, inputText, reportRequestId) {
+    if (!sessionId || !reportRequestId) {
       setError("Не удалось сформировать отчёт. Проверьте соединение и попробуйте ещё раз.");
       return;
     }
     setLoading(true);
     setError("Соединение прервалось. Проверяем, сохранился ли отчёт…");
-    const status = await getReportStatus(sessionId);
+    const status = await getReportStatus(sessionId, reportRequestId);
     if (!status) {
       setError("Не удалось проверить статус отчёта. Попробуйте ещё раз.");
+      setLoading(false);
+      return;
+    }
+    if (status.terminal) {
+      setError(status.error || "Не удалось подтвердить доступ к отчёту.");
       setLoading(false);
       return;
     }
@@ -3075,7 +3129,11 @@ ${doctor.replace(/===DOCTOR_REPORT===/g, "").trim().split("\n").map(l => `<p>${l
     if (status.status === "processing" || status.status === "not_started") {
       setError("");
       setLoadingMessage("Отчёт ещё формируется. Подождите немного.");
-      await pollReportStatus(sessionId, (readyStatus) => finalizeReportFromStatus(readyStatus, inputText));
+      await pollReportStatus(
+        sessionId,
+        reportRequestId,
+        (readyStatus) => finalizeReportFromStatus(readyStatus, inputText),
+      );
       return;
     }
     setError(status.message || "Не удалось сформировать отчёт. Попробуйте ещё раз.");
@@ -3091,14 +3149,12 @@ ${doctor.replace(/===DOCTOR_REPORT===/g, "").trim().split("\n").map(l => `<p>${l
     setPhase("report");
     setSupportScreen("report");
     if (status.public_code) setPublicCode(status.public_code);
-    if (status.access_token) saveSupportSession(status.session_id, status.access_token);
-    if (status.continuation_code) setContinuationCode(status.continuation_code);
     setSessionId(status.session_id);
     setLoading(false);
     // Save review
     const review = {
       case_id: status.session_id, sessionId: status.session_id, publicCode: status.public_code || "",
-      access_token: status.access_token || getSupportSession().accessToken || "",
+      access_token: getSupportSession().accessToken || "",
       module: activeModule,
       createdAt: new Date().toISOString(), updatedAt: new Date().toISOString(),
       environment: window.location.hostname.includes("localhost") ? "local" : "vercel",
@@ -6775,7 +6831,7 @@ ${doctor.replace(/===DOCTOR_REPORT===/g, "").trim().split("\n").map(l => `<p>${l
                              {r.service_code && ` · ${r.service_code}`}
                              {r.service_topic && ` · тема: ${r.service_topic}`}
                              {r.meeting_format && ` · формат: ${r.meeting_format}`}
-                             {r.price_credits != null ? ` · Стоимость: ${r.price_credits.toLocaleString("ru-RU")} кредитов` : " · Legacy без snapshot-цены"}
+                             {r.price_credits != null ? ` · Стоимость: ${r.price_credits.toLocaleString("ru-RU")} кредитов` : " · Стоимость не зафиксирована"}
                              {` · Зарезервировано: ${r.reserved_credits || 0}`}
                              {` · Списано: ${r.charged_credits || 0}`}
                             {r.due_at && ` · срок: ${new Date(r.due_at).toLocaleDateString("ru-RU")}`}
@@ -6797,7 +6853,7 @@ ${doctor.replace(/===DOCTOR_REPORT===/g, "").trim().split("\n").map(l => `<p>${l
                           )}
                           {r.status === "completed" && (
                             <div style={{ fontSize: 11, color: "#8a7e72", marginBottom: 8 }}>
-                              Тестовый режим: фактическое списание кредитов пока не выполняется
+                              Фактическое списание кредитов для этого запроса не выполнялось
                             </div>
                           )}
                           <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
@@ -6857,7 +6913,7 @@ ${doctor.replace(/===DOCTOR_REPORT===/g, "").trim().split("\n").map(l => `<p>${l
                           <div>
                             <div style={{ fontWeight: 600, fontSize: 14 }}>{c.display_name}</div>
                             <div style={{ fontSize: 12, color: t.muted }}>
-                              {c.legacy_specialist_name ? `Legacy: ${c.legacy_specialist_name}` : "Без legacy-метки"}
+                              {c.legacy_specialist_name ? `Ранее указан: ${c.legacy_specialist_name}` : "Специалист не указан"}
                               {c.assignment_status.assigned ? (
                                 <span style={{ marginLeft: 8, color: "#7D9A89" }}>
                                   → {c.assignment_status.expert_name} ({c.assignment_status.organization_name})
@@ -10449,7 +10505,7 @@ ${doctor.replace(/===DOCTOR_REPORT===/g, "").trim().split("\n").map(l => `<p>${l
                     <div style={{ color: "#665c52", fontSize: 15, lineHeight: 1.6, marginBottom: 28 }}>
                       В личном кабинете можно вести дневник, смотреть историю и управлять доступом.
                     </div>
-                    <button onClick={() => { loadBodyCabinet(bodyIntakeResult?.continuation_code); }} style={{
+                    <button onClick={() => { loadBodyCabinet(bodyIntakeResult?.continuation_code, { onboardingRequested: true }); }} style={{
                       width: "100%", height: 52, borderRadius: 16, border: 0,
                       background: "#5f8b7a", color: "#fff", fontWeight: 800, fontSize: 16, cursor: "pointer", marginBottom: 12, fontFamily: "inherit",
                     }}>
@@ -10559,14 +10615,25 @@ ${doctor.replace(/===DOCTOR_REPORT===/g, "").trim().split("\n").map(l => `<p>${l
              />
            )}
 
-            {/* Health uses the same patient booking flow and verified body session. */}
-           {activeModule === "body" && bodyScreen === "cabinet" && bodyCabinetData?.specialist?.expertId && (
-             <PracticePatientBooking
-               sessionId={bodyDiarySessionId}
-               accessToken={(getBodySession().sessionId === bodyDiarySessionId ? getBodySession().accessToken : null)}
-               doctorExpertId={bodyCabinetData.specialist.expertId}
-             />
-           )}
+           {activeModule === "body" && bodyScreen === "cabinet" && bodyCabinetData && (() => {
+             const session = getBodySession();
+             if (session.sessionId !== bodyDiarySessionId || !session.accessToken) return null;
+             return (
+               <PracticePatientBooking
+                 key={session.sessionId}
+                 sessionId={session.sessionId}
+                 accessToken={session.accessToken}
+                 module="body"
+                 onBalanceChange={(balance) => setBodyCabinetData((previous) => {
+                   if (!previous?.wallet || previous.wallet.available_credits === balance) return previous;
+                   return { ...previous, wallet: {
+                     ...previous.wallet, balance, available_credits: balance,
+                     balance_total: balance + Number(previous.wallet.reserved_credits || 0),
+                   } };
+                 })}
+               />
+             );
+           })()}
 
           {/* Body onboarding */}
           {activeModule === "body" && bodyScreen === "onboarding" && (
@@ -10994,13 +11061,15 @@ ${doctor.replace(/===DOCTOR_REPORT===/g, "").trim().split("\n").map(l => `<p>${l
                 )}
 
                 {usageBalance && usageBalance.visible && (() => {
-                  const available = Number(usageBalance.available_credits ?? 0);
-                  const reserved = Number(usageBalance.reserved_credits ?? 0);
-                  const total = Number(usageBalance.balance_total ?? 0);
+                  const balance = readWalletBalance(usageBalance);
                   return (
                     <div style={{ padding: "8px 12px", background: "#f0fdf4", borderRadius: 8, marginBottom: 16, fontSize: 13, color: "#166534" }}>
-                      Баланс: {total.toLocaleString("ru-RU")} кредитов · Зарезервировано: {reserved.toLocaleString("ru-RU")} · Доступно: {available.toLocaleString("ru-RU")}<br />
-                      <span style={{ fontSize: 11, color: "#6b7280" }}>Тестовый баланс. Деньги не списываются.</span>
+                      {balance ? <>
+                        Баланс: {balance.total.toLocaleString("ru-RU")} кредитов
+                        {balance.reserved !== null && <> · Зарезервировано: {balance.reserved.toLocaleString("ru-RU")}</>}
+                        {` · Доступно: ${balance.available.toLocaleString("ru-RU")}`}<br />
+                        <span style={{ fontSize: 11, color: "#6b7280" }}>Тестовый баланс. Деньги не списываются.</span>
+                      </> : "Баланс временно недоступен."}
                     </div>
                   );
                 })()}
@@ -11509,18 +11578,21 @@ ${doctor.replace(/===DOCTOR_REPORT===/g, "").trim().split("\n").map(l => `<p>${l
               ? new Date(latestSession.createdAt).toLocaleString("ru-RU", { day: "2-digit", month: "2-digit", year: "numeric" })
               : "—";
             const wallet = !APP_BRAND.isSupportPilot && supportCabinet.wallet?.visible ? supportCabinet.wallet : null;
+            const walletBalance = readWalletBalance(wallet);
 
             return (
-              <section style={{ width: "100%" }} className="app-card-support">
+              <section style={{ width: "100%" }} className="app-card-support" data-tour-container>
                 {/* Header */}
-                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 28, flexWrap: "wrap", gap: 10 }}>
+                <div data-tour-target="patient-overview" style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 28, flexWrap: "wrap", gap: 10 }}>
                   <div style={{ display: "flex", gap: 12, alignItems: "center", flexWrap: "wrap" }}>
                     <span style={{ fontSize: 15, fontWeight: 600, color: "#2E2A25" }}>
                       Личный кабинет{supportDisplayName ? ` ${supportDisplayName}` : ""}
                     </span>
                     {wallet && (
                       <span style={{ fontSize: 13, color: "#5F7D6C", fontWeight: 600 }}>
-                        Баланс {Number(wallet.balance_total ?? 0).toLocaleString("ru-RU")} · доступно {Number(wallet.available_credits ?? 0).toLocaleString("ru-RU")}
+                        {walletBalance
+                          ? `Баланс ${walletBalance.total.toLocaleString("ru-RU")} · доступно ${walletBalance.available.toLocaleString("ru-RU")}`
+                          : "Баланс временно недоступен"}
                       </span>
                     )}
                     <button
@@ -11532,8 +11604,12 @@ ${doctor.replace(/===DOCTOR_REPORT===/g, "").trim().split("\n").map(l => `<p>${l
                   </div>
                 </div>
 
-                <PatientMedicationOrders module="support" />
-                <MedicationCard cards={supportCabinet.medication_cards} />
+                <PatientCabinetTour profile="support" scope={getSupportSession().sessionId} />
+
+                <div data-tour-target="patient-health">
+                  <PatientMedicationOrders module="support" />
+                  <MedicationCard cards={supportCabinet.medication_cards} />
+                </div>
 
                 {import.meta.env.VITE_SUPPORT_LIVE_ENABLED === 'true' && <div className="health-talk-entry">
                   <div><strong>Живое общение · тест</strong><p>Расскажите, что вас волнует. Можно говорить и перебивать. До 3 минут.</p></div>
@@ -11596,7 +11672,7 @@ ${doctor.replace(/===DOCTOR_REPORT===/g, "").trim().split("\n").map(l => `<p>${l
                     </div>
 
                     {/* Поговорим? — Quick AI Chat */}
-                    <div style={{
+                    <div data-tour-target="patient-ai" style={{
                       background: "#FAF6EF", border: "1px solid rgba(46,42,37,.1)",
                       borderRadius: 16, padding: 20, display: "flex", flexDirection: "column",
                     }}>
@@ -11766,7 +11842,7 @@ ${doctor.replace(/===DOCTOR_REPORT===/g, "").trim().split("\n").map(l => `<p>${l
                 )}
 
                 {/* ROW: Как вы сегодня? — Daily check-in */}
-                <div style={{ marginBottom: 24 }}>
+                <div data-tour-target="patient-diary" style={{ marginBottom: 24 }}>
                   <div style={{ fontSize: 16, fontWeight: 700, color: "#2E2A25", marginBottom: 4 }}>Как вы себя чувствуете сегодня?</div>
                   <div style={{ fontSize: 13, color: "#7A7268", marginBottom: 14 }}>Отметьте общее состояние — это поможет увидеть изменения со временем.</div>
 
@@ -12212,20 +12288,24 @@ ${doctor.replace(/===DOCTOR_REPORT===/g, "").trim().split("\n").map(l => `<p>${l
                   </div>
                 )}
 
-                {/* ROW: Запись на приём (A2, существующий кабинет пациента) */}
                 {(() => {
-                  const docExpert = supportCabinet.specialist || {};
-                  const expertId = docExpert?.expertId || docExpert?.id || null;
-                  const supportSession = getSupportSession();
-                  if (!expertId || !supportSession.sessionId || !supportSession.accessToken) return null;
+                  const session = getSupportSession();
+                  if (!session.sessionId || !session.accessToken) return null;
                   return (
-                    <div style={{ marginBottom: 20 }}>
-                      <PracticePatientBooking
-                        sessionId={supportSession.sessionId}
-                        accessToken={supportSession.accessToken}
-                        doctorExpertId={expertId}
-                      />
-                    </div>
+                    <PracticePatientBooking
+                      key={session.sessionId}
+                      sessionId={session.sessionId}
+                      accessToken={session.accessToken}
+                      module="support"
+                      cabinetVersion={supportCabinet}
+                      onBalanceChange={(balance) => setSupportCabinet((previous) => {
+                        if (!previous?.wallet || previous.wallet.available_credits === balance) return previous;
+                        return { ...previous, wallet: {
+                          ...previous.wallet, balance, available_credits: balance,
+                          balance_total: balance + Number(previous.wallet.reserved_credits || 0),
+                        } };
+                      })}
+                    />
                   );
                 })()}
 
@@ -12493,29 +12573,6 @@ ${doctor.replace(/===DOCTOR_REPORT===/g, "").trim().split("\n").map(l => `<p>${l
                   </div>
                 )}
 
-                <label style={{ ...s.label, fontWeight: 700 }}>Услуга</label>
-                <div style={{ display: "flex", flexDirection: "column", gap: 6, marginBottom: 16 }}>
-                  {[
-                    { code: "short_followup", label: "Короткий follow-up", credits: 10000 },
-                    { code: "therapy_review", label: "Разбор терапии / повторная консультация по лечению", credits: 20000 },
-                    { code: "written_consultation", label: "Письменная консультация", credits: 25000 },
-                    { code: "phone_consultation", label: "Телефонный разговор со специалистом", credits: 30000 },
-                    { code: "urgent_contact", label: "Срочная связь со специалистом", credits: 40000 },
-                    { code: "online_consultation", label: "Онлайн-консультация", credits: 50000 },
-                    { code: "offline_consultation", label: "Очная консультация", credits: 75000 },
-                  ].map((opt) => (
-                    <button key={opt.code} style={{
-                      padding: "10px 14px", borderRadius: 10, fontSize: 13, fontWeight: 600, cursor: "pointer", textAlign: "left",
-                      border: `1px solid ${supportNewRequest.service_code === opt.code ? "#7D9A89" : "rgba(46,42,37,.15)"}`,
-                      background: supportNewRequest.service_code === opt.code ? "#E2EBE4" : "#fff",
-                      color: supportNewRequest.service_code === opt.code ? "#5F7D6C" : "#2E2A25",
-                    }} onClick={() => setSupportNewRequest({ ...supportNewRequest, service_code: opt.code })}>
-                      <span>{opt.label}</span>
-                      <span style={{ float: "right", fontSize: 12, color: "#7D9A89" }}>{opt.credits.toLocaleString("ru-RU")} кредитов</span>
-                    </button>
-                  ))}
-                </div>
-
                 <label style={{ ...s.label, fontWeight: 700 }}>Причина</label>
                 <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginBottom: 16 }}>
                   {[
@@ -12543,28 +12600,6 @@ ${doctor.replace(/===DOCTOR_REPORT===/g, "").trim().split("\n").map(l => `<p>${l
                   placeholder="Опишите, что хотите обсудить со специалистом..."
                 />
 
-                {(supportNewRequest.service_code === "phone_consultation" || supportNewRequest.service_code === "urgent_contact" || supportNewRequest.service_code === "online_consultation" || supportNewRequest.service_code === "offline_consultation") && (
-                  <>
-                    <label style={s.label}>Предпочтительная дата</label>
-                    <input
-                      type="date"
-                      style={s.answerInput}
-                      value={supportNewRequest.preferred_date}
-                      onChange={(e) => setSupportNewRequest({ ...supportNewRequest, preferred_date: e.target.value })}
-                    />
-                    <div style={{ display: "flex", gap: 10, marginBottom: 12 }}>
-                      <div style={{ flex: 1 }}>
-                        <label style={s.label}>С</label>
-                        <input type="time" style={s.answerInput} value={supportNewRequest.time_from} onChange={(e) => setSupportNewRequest({ ...supportNewRequest, time_from: e.target.value })} />
-                      </div>
-                      <div style={{ flex: 1 }}>
-                        <label style={s.label}>До</label>
-                        <input type="time" style={s.answerInput} value={supportNewRequest.time_to} onChange={(e) => setSupportNewRequest({ ...supportNewRequest, time_to: e.target.value })} />
-                      </div>
-                    </div>
-                  </>
-                )}
-
                 <label style={s.label}>Комментарий (необязательно)</label>
                 <textarea
                   style={{ ...s.answerInput, minHeight: 50 }}
@@ -12572,6 +12607,10 @@ ${doctor.replace(/===DOCTOR_REPORT===/g, "").trim().split("\n").map(l => `<p>${l
                   onChange={(e) => setSupportNewRequest({ ...supportNewRequest, comment: e.target.value })}
                   placeholder="Дополнительные пожелания..."
                 />
+
+                <div style={{ marginTop: 12, padding: 12, borderRadius: 10, background: "#F8FAF8", color: "#5F574F", fontSize: 12, lineHeight: 1.5 }}>
+                  Стоимость уточняется специалистом. Отправка вопроса не резервирует и не списывает кредиты. Для записи на опубликованную услугу используйте раздел «Мои специалисты и запись».
+                </div>
 
                 <div style={{ display: "flex", gap: 10, marginTop: 16 }}>
                   <button

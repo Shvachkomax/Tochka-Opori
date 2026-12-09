@@ -1,5 +1,4 @@
 import React, { useState, useEffect } from "react";
-import { getClientToken } from "./lib/clientToken.js";
 import { getBodySession } from "./lib/sessionAccess.js";
 import PatientMedicationOrders from "./PatientMedicationOrders.jsx";
 
@@ -45,12 +44,8 @@ export default function BodyHealthContext({ onCancel, onComplete }) {
       const saved = getBodySession();
       if (!saved.sessionId || !saved.accessToken) { setLoading(false); return; }
       try {
-        let token;
-        try { token = await getClientToken("body", "session"); } catch {}
-        const hdrs = { "Content-Type": "application/json" };
-        if (token) hdrs["Authorization"] = `Bearer ${token}`;
         const res = await fetch("/api/session", {
-          method: "POST", headers: hdrs,
+          method: "POST", headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ action: "getBodyHealthContext", session_id: saved.sessionId, access_token: saved.accessToken }),
         });
         const data = await res.json();
@@ -85,12 +80,8 @@ export default function BodyHealthContext({ onCancel, onComplete }) {
     const saved = getBodySession();
     if (!saved.sessionId || !saved.accessToken) { setError("Сессия не найдена."); setSaving(false); return; }
     try {
-      let token;
-      try { token = await getClientToken("body", "session"); } catch {}
-      const hdrs = { "Content-Type": "application/json" };
-      if (token) hdrs["Authorization"] = `Bearer ${token}`;
       const res = await fetch("/api/session", {
-        method: "POST", headers: hdrs,
+        method: "POST", headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           action: "saveBodyHealthContext",
           session_id: saved.sessionId, access_token: saved.accessToken,

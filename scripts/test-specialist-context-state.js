@@ -1,7 +1,12 @@
 // Specialist context state-isolation tests.
 // Pure tests for delayed responses after identity/module/context changes.
 
-import { buildSpecialistContextKey, isCurrentSpecialistContext } from "../src/pages/specialist/specialistContext.js";
+import {
+  buildSpecialistContextKey,
+  isCurrentSpecialistContext,
+  resolveAllowedSpecialistModule,
+  resolveInitialSpecialistModule,
+} from "../src/pages/specialist/specialistContext.js";
 
 let passed = 0;
 let failed = 0;
@@ -74,6 +79,27 @@ assert(
     currentContextKey: supportPrivateKey,
   }),
   "delayed organization response is rejected after context switch"
+);
+
+assert(
+  resolveInitialSpecialistModule({ search: "?module=body", storedModule: "support" }) === "body",
+  "explicit Health deep link takes precedence over stored Support context"
+);
+assert(
+  resolveInitialSpecialistModule({ search: "?module=unknown", storedModule: "body" }) === "body",
+  "invalid deep link cannot replace a valid stored context"
+);
+assert(
+  resolveAllowedSpecialistModule("body", ["support"]) === "support",
+  "Health deep link falls back safely for a Support-only specialist"
+);
+assert(
+  resolveAllowedSpecialistModule("all", ["support", "body"]) === "all",
+  "dual-module specialist can open the combined workspace"
+);
+assert(
+  resolveAllowedSpecialistModule("all", ["all"]) === "support",
+  "an invalid all-only entitlement cannot bypass module authorization"
 );
 
 console.log(`\n=== Results: ${passed} passed, ${failed} failed ===\n`);

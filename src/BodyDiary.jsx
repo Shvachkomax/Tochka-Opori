@@ -129,10 +129,7 @@ export default function BodyDiary({ sessionId, dayData, onComplete, onCancel }) 
       try {
         const saved = getBodySession();
         if (!saved.accessToken || saved.sessionId !== sessionId) return;
-        let token;
-        try { token = await getClientToken("body", "session"); } catch {}
         const hdrs = { "Content-Type": "application/json" };
-        if (token) hdrs["Authorization"] = `Bearer ${token}`;
 
         // 1. Try onboarding preferences
         const onbRes = await fetch("/api/session", {
