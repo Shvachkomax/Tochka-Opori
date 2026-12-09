@@ -87,12 +87,14 @@ async function assertExpandedDialogFits(page, profile, label) {
 
 async function runMobileProfile(page, profile, scope) {
   await cleanVisit(page, { profile, scope });
+  const cabinetUrl = page.url();
   await start(page, profile);
   const targets = ["patient-overview", "patient-diary", "patient-ai", "patient-specialist", "patient-booking", "patient-health", "patient-overview"];
   for (let index = 0; index < targets.length; index += 1) {
     await page.getByText("Экскурсия · шаг " + (index + 1) + " из 7", { exact: true }).waitFor();
     await assertExpandedDialogFits(page, profile, profile + " mobile step " + (index + 1));
     await assertNoControlOverlap(page, '[data-tour-target="' + targets[index] + '"]');
+    assert.equal(page.url(), cabinetUrl, profile + " mobile step " + (index + 1) + ": tour stays in the cabinet route");
     if (index < targets.length - 1) await page.getByTestId("patient-tour-next-" + profile).click();
   }
   await page.getByRole("button", { name: "Завершить обучение", exact: true }).click();
@@ -172,6 +174,7 @@ async function assertKeyboardCompactCycle(page, profile, scope) {
 
 async function runProfile(page, profile, scope) {
   await cleanVisit(page, { profile, scope });
+  const cabinetUrl = page.url();
   await start(page, profile);
   const titles = profile === "health"
     ? ["Знакомство с кабинетом", "Дневник здоровья", "Общение с AI-компаньоном", "Мой специалист", "Запись на приём", "Сведения о здоровье", "Знакомство завершено"]
@@ -179,10 +182,82 @@ async function runProfile(page, profile, scope) {
   for (let index = 0; index < titles.length; index += 1) {
     const dialog = page.getByTestId(`patient-tour-dialog-${profile}`);
     await dialog.getByRole("heading", { name: titles[index], exact: true }).waitFor();
+    assert.equal(page.url(), cabinetUrl, `${profile} desktop step ${index + 1}: tour stays in the cabinet route`);
     if (index < titles.length - 1) await page.getByTestId(`patient-tour-next-${profile}`).click();
   }
   await page.getByRole("button", { name: "Завершить обучение", exact: true }).click();
   await assert.equal(await page.getByTestId(`patient-tour-dialog-${profile}`).count(), 0);
+}
+
+async function runHealthAppNavigationRegression(browserInstance) {
+  const context = await browserInstance.newContext({ viewport: { width: 1440, height: 900 } });
+  await context.addInitScript(() => {
+    localStorage.setItem("body_session_pair", JSON.stringify({
+      sessionId: "synthetic-health-tour-session",
+      accessToken: "synthetic-health-tour-token",
+    }));
+  });
+  let onboardingRequests = 0;
+  const unexpectedRequests = [];
+  await context.route("**/api/**", async (route) => {
+    const request = route.request();
+    const pathname = new URL(request.url()).pathname;
+    let body = {};
+    try { body = request.postDataJSON() || {}; } catch {}
+    const json = (value, status = 200) => route.fulfill({
+      status,
+      contentType: "application/json",
+      body: JSON.stringify(value),
+    });
+    if (pathname === "/api/session" && body.action === "getBodyCabinet") {
+      return json({ ok: true, display_name: "Синтетический пациент", profile: {}, wallet: null, today_log: null, history: [] });
+    }
+    if (pathname === "/api/session" && body.action === "getBodyOnboarding") {
+      onboardingRequests += 1;
+      await new Promise((resolve) => setTimeout(resolve, 350));
+      return json({ ok: true, onboarding: { intro_completed: false } });
+    }
+    if (pathname === "/api/session") {
+      const responses = {
+        getBodyServiceRequests: { ok: true, requests: [] },
+        getBodyPlateHistory: { ok: true, days: [] },
+        getBodyInsights: { ok: true, insights: [] },
+        getBodyWeeklySummary: { ok: true, summary: null },
+        getBodyHealthContext: { ok: true, context: null },
+        getBodyAiChat: { ok: true, messages: [] },
+      };
+      return json(responses[body.action] || { ok: true });
+    }
+    if (pathname === "/api/practice-booking") {
+      return json({ financial_mode: "configuration_error", specialists: [], bookings: [], notifications: [] });
+    }
+    if (pathname === "/api/client-token") return json({ error: "not required by fixture" }, 404);
+    unexpectedRequests.push(pathname);
+    return json({ ok: true });
+  });
+
+  const page = await context.newPage();
+  const cabinetUrl = `http://${host}:${port}/?module=body`;
+  await page.goto(cabinetUrl, { waitUntil: "domcontentloaded" });
+  await page.getByTestId("patient-tour-start-health").waitFor({ timeout: 15000 });
+  assert.equal(onboardingRequests, 0, "session restore must not request the optional onboarding route");
+  await page.getByTestId("patient-tour-start-health").click();
+  for (let index = 0; index < 7; index += 1) {
+    await page.getByText(`Экскурсия · шаг ${index + 1} из 7`, { exact: true }).waitFor();
+    assert.equal(page.url(), cabinetUrl, `real Health cabinet step ${index + 1} keeps its route`);
+    assert.equal(await page.getByText("Как работает дневник", { exact: true }).count(), 0,
+      `real Health cabinet step ${index + 1} does not open standalone onboarding`);
+    if (index === 3) {
+      await page.getByRole("button", { name: "Закрыть обучение" }).click();
+      await page.getByTestId("patient-tour-start-health").click();
+      await page.getByText("Экскурсия · шаг 4 из 7", { exact: true }).waitFor();
+    }
+    if (index < 6) await page.getByTestId("patient-tour-next-health").click();
+  }
+  await page.getByRole("button", { name: "Завершить обучение", exact: true }).click();
+  assert.equal(onboardingRequests, 0, "all seven Health steps stay independent from onboarding");
+  assert.deepEqual(unexpectedRequests, [], "tour performs no unexpected API route calls");
+  await context.close();
 }
 
 try {
@@ -199,38 +274,38 @@ try {
   await page.getByText("Начните здесь", { exact: true }).waitFor();
   assert.match(await page.getByTestId("patient-tour-start-support").getAttribute("class"), /patient-tour-entry-pulse/);
   await page.getByText("Покажем, как пользоваться кабинетом, общаться со специалистом и записываться на приём.", { exact: true }).waitFor({ timeout: 3000 });
-  console.log("PASS 1/13 первый вход пациента показывает мягкое приглашение");
+  console.log("PASS 1/14 первый вход пациента показывает мягкое приглашение");
 
   await page.getByRole("button", { name: "Скрыть приглашение к знакомству" }).click();
   await page.reload();
   assert.equal(await page.getByText("Начните здесь", { exact: true }).count(), 0);
   assert.equal(await page.getByTestId("patient-tour-start-support").count(), 1);
-  console.log("PASS 2/13 повторный вход сохраняет закрытие приглашения, но оставляет запуск");
+  console.log("PASS 2/14 повторный вход сохраняет закрытие приглашения, но оставляет запуск");
 
   await runProfile(page, "support", "support-all-steps");
-  console.log("PASS 3/13 все семь шагов Support пройдены");
+  console.log("PASS 3/14 все семь шагов Support пройдены");
 
   await runProfile(page, "health", "health-all-steps");
-  console.log("PASS 4/13 все семь шагов Health пройдены");
+  console.log("PASS 4/14 все семь шагов Health пройдены");
 
   await page.setViewportSize({ width: 390, height: 844 });
   await runMobileProfile(page, "support", "support-mobile-all-steps");
-  console.log("PASS 5/13 все семь шагов Support помещаются на телефоне без внутренней прокрутки");
+  console.log("PASS 5/14 все семь шагов Support помещаются на телефоне без внутренней прокрутки");
 
   await runMobileProfile(page, "health", "health-mobile-all-steps");
-  console.log("PASS 6/13 все семь шагов Health помещаются на телефоне без внутренней прокрутки");
+  console.log("PASS 6/14 все семь шагов Health помещаются на телефоне без внутренней прокрутки");
 
   await assertKeyboardCompactCycle(page, "support", "support-keyboard-compact");
-  console.log("PASS 7/13 Support сворачивает экскурсию при клавиатуре и сохраняет форму/шаг");
+  console.log("PASS 7/14 Support сворачивает экскурсию при клавиатуре и сохраняет форму/шаг");
 
   await assertKeyboardCompactCycle(page, "health", "health-keyboard-compact");
-  console.log("PASS 8/13 Health сворачивает экскурсию при клавиатуре и сохраняет форму/шаг");
+  console.log("PASS 8/14 Health сворачивает экскурсию при клавиатуре и сохраняет форму/шаг");
 
   await cleanVisit(page, { profile: "support", scope: "empty-specialists", specialists: 0, services: 0 });
   await start(page, "support");
   await advanceTo(page, "support", 3);
   assert.match(await page.getByTestId("patient-tour-dialog-support").textContent(), /Прикреплённых специалистов пока нет/);
-  console.log("PASS 9/13 пустой список специалистов объяснён без создания связи");
+  console.log("PASS 9/14 пустой список специалистов объяснён без создания связи");
 
   await cleanVisit(page, { profile: "support", scope: "attached-no-services", specialists: 1, services: 0 });
   await start(page, "support");
@@ -238,7 +313,7 @@ try {
   const noServicesText = await page.getByTestId("patient-tour-dialog-support").textContent();
   assert.match(noServicesText, /Специалист прикреплён, но активных серверных услуг пока нет/);
   assert.doesNotMatch(noServicesText, /специалист.*отсутствует/i);
-  console.log("PASS 10/13 прикреплённый специалист без услуг не выдан за отсутствующего врача");
+  console.log("PASS 10/14 прикреплённый специалист без услуг не выдан за отсутствующего врача");
 
   await cleanVisit(page, { profile: "support", scope: "resume-tour" });
   await start(page, "support");
@@ -246,7 +321,7 @@ try {
   await page.getByRole("button", { name: "Закрыть обучение" }).click();
   await start(page, "support");
   await page.getByText("Экскурсия · шаг 3 из 7", { exact: true }).waitFor();
-  console.log("PASS 11/13 отмена и повторный запуск продолжают с сохранённого шага");
+  console.log("PASS 11/14 отмена и повторный запуск продолжают с сохранённого шага");
 
   await page.goto(url({ profile: "support", scope: "separate-patient-b" }));
   await start(page, "support");
@@ -255,17 +330,19 @@ try {
   await page.goto(url({ profile: "health", scope: "resume-tour" }));
   await start(page, "health");
   await page.getByText("Экскурсия · шаг 1 из 7", { exact: true }).waitFor();
-  console.log("PASS 12/13 прогресс разделён между пациентами и профилями Support/Health");
+  console.log("PASS 12/14 прогресс разделён между пациентами и профилями Support/Health");
 
   const effects = await page.evaluate(() => ({ ...window.__patientTourEffects }));
   assert.deepEqual(effects, { medical: 0, payment: 0, voice: 0, api: 0 });
   assert.equal(apiRequests, 0);
   assert.equal(await page.getByTestId("fixture-medication").inputValue(), "Назначение не меняется");
   assert.deepEqual(browserErrors, []);
-  console.log("PASS 13/13 экскурсия не вызвала медицинских изменений, оплат, API или голоса");
+  console.log("PASS 13/14 экскурсия не вызвала медицинских изменений, оплат, API или голоса");
 
   await context.close();
-  console.log("A3.7 patient tour browser suite: PASS (13/13)");
+  await runHealthAppNavigationRegression(browser);
+  console.log("PASS 14/14 реальный Health Desktop сохраняет маршрут и текущий шаг без открытия onboarding");
+  console.log("A3.7 patient tour browser suite: PASS (14/14)");
 } finally {
   await browser?.close();
   await server.close();

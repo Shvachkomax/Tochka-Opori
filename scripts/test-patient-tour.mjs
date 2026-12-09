@@ -8,6 +8,7 @@ import {
   patientTourStepStatus,
   patientTourInviteKey,
   patientTourStorageKey,
+  resolveBodyCabinetEntryScreen,
   shouldInviteToPatientTour,
 } from "../lib/my-practice/patient-onboarding-tour.js";
 import { readFiniteWalletAmount, readWalletBalance } from "../src/lib/walletBalance.js";
@@ -42,6 +43,16 @@ assert.match(patientTourStepStatus("booking", { specialists: 1, services: 0 }), 
 assert.doesNotMatch(patientTourStepStatus("booking", { specialists: 1, services: 0 }), /отсутствует врач/i);
 assert.match(patientTourStepStatus("booking", { unavailable: true }), /временно недоступен/);
 
+const incompleteOnboarding = { ok: true, onboarding: { intro_completed: false } };
+assert.equal(resolveBodyCabinetEntryScreen({ onboardingResponse: incompleteOnboarding }), "cabinet",
+  "continuation login ignores optional incomplete onboarding");
+assert.equal(resolveBodyCabinetEntryScreen({ onboardingRequested: true, onboardingResponse: incompleteOnboarding }), "onboarding",
+  "the explicit first-use transition keeps the diary information page available");
+assert.equal(resolveBodyCabinetEntryScreen({ onboardingRequested: true, onboardingResponse: { ok: true, onboarding: { intro_completed: true } } }), "cabinet",
+  "completed onboarding returns to the cabinet");
+assert.equal(resolveBodyCabinetEntryScreen({ onboardingRequested: true, onboardingResponse: { ok: false } }), "cabinet",
+  "an onboarding read failure cannot block the cabinet");
+
 assert.equal(readFiniteWalletAmount(0), 0, "a real zero balance remains available");
 assert.equal(readFiniteWalletAmount("22000"), 22000, "numeric API values are normalized");
 assert.equal(readFiniteWalletAmount(undefined), null, "missing balance stays unknown");
@@ -62,6 +73,11 @@ const sharedCss = readFileSync(new URL("../src/components/GuidedTour.css", impor
 
 assert.ok(app.includes('<PatientCabinetTour profile="support"'));
 assert.ok(health.includes('<PatientCabinetTour profile="health"'));
+const bodyCabinetLoader = app.slice(app.indexOf("async function loadBodyCabinet"), app.indexOf("function handleBodyIntakeComplete"));
+assert.ok(bodyCabinetLoader.includes("if (!onboardingRequested)"), "ordinary Health cabinet entry bypasses optional onboarding");
+assert.ok(bodyCabinetLoader.indexOf("if (!onboardingRequested)") < bodyCabinetLoader.indexOf('action: "getBodyOnboarding"'),
+  "the cabinet route is fixed before any optional onboarding request can redirect it");
+assert.ok(app.includes("{ onboardingRequested: true }"), "the first-use CTA remains the explicit onboarding route");
 assert.ok(app.includes("Баланс временно недоступен"), "Support uses a neutral unavailable balance label");
 assert.ok(health.includes("Баланс временно недоступен"), "Health uses a neutral unavailable balance label");
 assert.ok(booking.includes("readFiniteWalletAmount(result.available_credits)"), "compatibility response cannot write an unknown balance into cabinet state");

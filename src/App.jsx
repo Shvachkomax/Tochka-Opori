@@ -23,6 +23,7 @@ import { APP_BRAND } from "./lib/appBrand.js";
 import PracticePatientBooking from "./pages/specialist/PracticePatientBooking.jsx";
 import PatientCabinetTour from "./components/PatientCabinetTour.jsx";
 import { readWalletBalance } from "./lib/walletBalance.js";
+import { resolveBodyCabinetEntryScreen } from "../lib/my-practice/patient-onboarding-tour.js";
 
 class AdminErrorBoundary extends Component {
   constructor(props) {
@@ -1349,6 +1350,7 @@ ${doctor.replace(/===DOCTOR_REPORT===/g, "").trim().split("\n").map(l => `<p>${l
 
   async function loadBodyCabinet(enteredCode, options = {}) {
     const preferCode = options.preferCode === true;
+    const onboardingRequested = options.onboardingRequested === true;
     const saved = getBodySession();
     const accessToken = saved.accessToken;
 
@@ -1410,7 +1412,15 @@ ${doctor.replace(/===DOCTOR_REPORT===/g, "").trim().split("\n").map(l => `<p>${l
       setBodyCabinetData(cabinetData);
       setBodyDiarySessionId(effectiveSessionId);
 
-      // Check if onboarding is needed
+      // Continuation login, session restore and ordinary cabinet refresh must
+      // never be interrupted by the separate diary information flow. The
+      // onboarding screen is opened only by an explicit first-use transition.
+      if (!onboardingRequested) {
+        setBodyScreen(resolveBodyCabinetEntryScreen());
+        return;
+      }
+
+      // The first-use CTA deliberately requests the standalone onboarding.
       try {
         let token;
         try { token = await getClientToken("body", "session"); } catch {}
@@ -1422,11 +1432,7 @@ ${doctor.replace(/===DOCTOR_REPORT===/g, "").trim().split("\n").map(l => `<p>${l
           body: JSON.stringify({ action: "getBodyOnboarding", session_id: effectiveSessionId, access_token: effectiveAccessToken }),
         });
         const onbData = await onbRes.json();
-        if (onbData.ok && !onbData.onboarding?.intro_completed) {
-          setBodyScreen("onboarding");
-        } else {
-          setBodyScreen("cabinet");
-        }
+        setBodyScreen(resolveBodyCabinetEntryScreen({ onboardingRequested, onboardingResponse: onbData }));
       } catch {
         setBodyScreen("cabinet");
       }
@@ -10503,7 +10509,7 @@ ${doctor.replace(/===DOCTOR_REPORT===/g, "").trim().split("\n").map(l => `<p>${l
                     <div style={{ color: "#665c52", fontSize: 15, lineHeight: 1.6, marginBottom: 28 }}>
                       В личном кабинете можно вести дневник, смотреть историю и управлять доступом.
                     </div>
-                    <button onClick={() => { loadBodyCabinet(bodyIntakeResult?.continuation_code); }} style={{
+                    <button onClick={() => { loadBodyCabinet(bodyIntakeResult?.continuation_code, { onboardingRequested: true }); }} style={{
                       width: "100%", height: 52, borderRadius: 16, border: 0,
                       background: "#5f8b7a", color: "#fff", fontWeight: 800, fontSize: 16, cursor: "pointer", marginBottom: 12, fontFamily: "inherit",
                     }}>
