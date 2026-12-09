@@ -22,6 +22,7 @@ import SpecialistCabinet from "./pages/specialist/SpecialistCabinet.jsx";
 import { APP_BRAND } from "./lib/appBrand.js";
 import PracticePatientBooking from "./pages/specialist/PracticePatientBooking.jsx";
 import PatientCabinetTour from "./components/PatientCabinetTour.jsx";
+import { readWalletBalance } from "./lib/walletBalance.js";
 
 class AdminErrorBoundary extends Component {
   constructor(props) {
@@ -11058,13 +11059,15 @@ ${doctor.replace(/===DOCTOR_REPORT===/g, "").trim().split("\n").map(l => `<p>${l
                 )}
 
                 {usageBalance && usageBalance.visible && (() => {
-                  const available = Number(usageBalance.available_credits ?? 0);
-                  const reserved = Number(usageBalance.reserved_credits ?? 0);
-                  const total = Number(usageBalance.balance_total ?? 0);
+                  const balance = readWalletBalance(usageBalance);
                   return (
                     <div style={{ padding: "8px 12px", background: "#f0fdf4", borderRadius: 8, marginBottom: 16, fontSize: 13, color: "#166534" }}>
-                      Баланс: {total.toLocaleString("ru-RU")} кредитов · Зарезервировано: {reserved.toLocaleString("ru-RU")} · Доступно: {available.toLocaleString("ru-RU")}<br />
-                      <span style={{ fontSize: 11, color: "#6b7280" }}>Тестовый баланс. Деньги не списываются.</span>
+                      {balance ? <>
+                        Баланс: {balance.total.toLocaleString("ru-RU")} кредитов
+                        {balance.reserved !== null && <> · Зарезервировано: {balance.reserved.toLocaleString("ru-RU")}</>}
+                        {` · Доступно: ${balance.available.toLocaleString("ru-RU")}`}<br />
+                        <span style={{ fontSize: 11, color: "#6b7280" }}>Тестовый баланс. Деньги не списываются.</span>
+                      </> : "Баланс временно недоступен."}
                     </div>
                   );
                 })()}
@@ -11573,6 +11576,7 @@ ${doctor.replace(/===DOCTOR_REPORT===/g, "").trim().split("\n").map(l => `<p>${l
               ? new Date(latestSession.createdAt).toLocaleString("ru-RU", { day: "2-digit", month: "2-digit", year: "numeric" })
               : "—";
             const wallet = !APP_BRAND.isSupportPilot && supportCabinet.wallet?.visible ? supportCabinet.wallet : null;
+            const walletBalance = readWalletBalance(wallet);
 
             return (
               <section style={{ width: "100%" }} className="app-card-support" data-tour-container>
@@ -11584,7 +11588,9 @@ ${doctor.replace(/===DOCTOR_REPORT===/g, "").trim().split("\n").map(l => `<p>${l
                     </span>
                     {wallet && (
                       <span style={{ fontSize: 13, color: "#5F7D6C", fontWeight: 600 }}>
-                        Баланс {Number(wallet.balance_total ?? 0).toLocaleString("ru-RU")} · доступно {Number(wallet.available_credits ?? 0).toLocaleString("ru-RU")}
+                        {walletBalance
+                          ? `Баланс ${walletBalance.total.toLocaleString("ru-RU")} · доступно ${walletBalance.available.toLocaleString("ru-RU")}`
+                          : "Баланс временно недоступен"}
                       </span>
                     )}
                     <button

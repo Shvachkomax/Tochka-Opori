@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from "react";
+import { readFiniteWalletAmount } from "../../lib/walletBalance.js";
 import "./PracticePatientBooking.css";
 
 const formats = { offline: "Очно", online: "Онлайн", phone: "По телефону", video: "Видеосвязь" };
@@ -217,7 +218,8 @@ export default function PracticePatientBooking({ sessionId, accessToken, module,
       if (!signal?.aborted) {
         setUnavailable(false);
         setCabinet(result);
-        balanceCallback.current?.(result.available_credits);
+        const availableCredits = readFiniteWalletAmount(result.available_credits);
+        if (availableCredits !== null) balanceCallback.current?.(availableCredits);
       }
     } catch (err) {
       if (signal?.aborted) return;

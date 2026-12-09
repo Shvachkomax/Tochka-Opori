@@ -27,6 +27,8 @@ assert.ok(sharedTourSource.includes("panel.left - width - gutter"),"tour can doc
 assert.ok(sharedTourSource.includes('side === "right"'),"tour chooses available gutter");
 assert.ok(sharedTourSource.includes("window.visualViewport"),"tour follows the visible iPhone viewport");
 assert.ok(sharedTourSource.includes('position: "fixed"'),"mobile tour stays inside the visible viewport");
+assert.ok(sharedTourSource.includes("clampLeft(candidateLeft)"),"tour is clamped to the horizontal Visual Viewport");
+assert.ok(sharedTourSource.includes("maxWidth: width"),"Visual Viewport width overrides layout-viewport CSS width");
 assert.ok(sharedTourSource.includes('document.addEventListener("focusin"'),"mobile tour yields to an active form field");
 assert.ok(sharedTourSource.includes("data-tour-mobile-state"),"mobile compact/expanded state is exposed for browser verification");
 assert.ok(sharedTourSource.includes("guided-tour-compact"),"mobile input uses a compact strip instead of hiding the tour");
@@ -48,6 +50,7 @@ const tourCss=readFileSync(new URL("../src/pages/specialist/PracticeTour.css",im
 assert.ok(tourCss.includes("prefers-reduced-motion:reduce"),"reduced motion disables pulse");
 assert.ok(tourCss.includes("42dvh"),"mobile tour height follows the dynamic viewport");
 assert.ok(tourCss.includes("safe-area-inset-bottom"),"tour actions preserve the iPhone safe area");
+assert.ok(tourCss.includes("overflow-wrap:anywhere"),"long specialist tour copy can wrap without widening the page");
 const specialistCss=readFileSync(new URL("../src/pages/specialist/SpecialistCabinet.css",import.meta.url),"utf8");
 const serverPractice=readFileSync(new URL("../src/pages/specialist/PracticeBookingPanel.jsx",import.meta.url),"utf8");
 assert.ok(serverPractice.includes("onSaved(result.service)"),"tour reacts only to a server-confirmed saved service");

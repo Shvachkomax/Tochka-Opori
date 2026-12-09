@@ -102,7 +102,10 @@ export default function GuidedTour({
       const viewportTop = visualViewport?.offsetTop || 0;
       const viewportRight = viewportLeft + viewportWidth;
       const viewportBottom = viewportTop + viewportHeight;
-      const width = Math.min(354, viewportWidth - 24);
+      const width = Math.max(1, Math.min(354, viewportWidth - 24));
+      const minLeft = viewportLeft + 12;
+      const maxLeft = Math.max(minLeft, viewportRight - width - 12);
+      const clampLeft = (value) => Math.min(Math.max(minLeft, value), maxLeft);
       const renderedHeight = dialogRef.current?.getBoundingClientRect().height || 300;
       const naturalHeight = Math.max(renderedHeight, dialogRef.current?.scrollHeight || 0);
       const availableHeight = Math.max(160, viewportHeight - 24);
@@ -126,8 +129,10 @@ export default function GuidedTour({
           popStyle: {
             position: "fixed",
             top: viewportTop + 12,
-            left: viewportLeft + Math.max(12, (viewportWidth - width) / 2),
+            left: clampLeft(viewportLeft + (viewportWidth - width) / 2),
             bottom: "auto",
+            width,
+            maxWidth: width,
             maxHeight: mobileMaxHeight,
             overflowY: naturalHeight > mobileMaxHeight ? "auto" : "visible",
             boxSizing: "border-box",
@@ -178,7 +183,14 @@ export default function GuidedTour({
       const placement = placements.reduce((best, candidate) => candidate.overlap < best.overlap ? candidate : best, placements[0]);
       const side = placement.side;
       const candidateLeft = side === "right" ? rightX : side === "left" ? leftX : placement.left;
-      const popStyle = { top: placement.top, left: candidateLeft, bottom: "auto", boxSizing: "border-box" };
+      const popStyle = {
+        top: placement.top,
+        left: clampLeft(candidateLeft),
+        bottom: "auto",
+        width,
+        maxWidth: width,
+        boxSizing: "border-box",
+      };
       setPosition({
         highlight: {
           top: Math.max(0, r.top - 7),

@@ -3,6 +3,7 @@ import React, { useState, useMemo, useEffect, useRef } from "react";
 import { createVoiceRecording, isUsableVoiceBlob } from "./lib/voiceRecording.js";
 import { getClientToken } from "./lib/clientToken.js";
 import PatientCabinetTour from "./components/PatientCabinetTour.jsx";
+import { readWalletBalance } from "./lib/walletBalance.js";
 
 function getLocalDateString() {
   const d = new Date();
@@ -181,6 +182,7 @@ export default function HealthCabinet({
   onOpenServiceRequests,
   onUpdateDisplayName,
 }) {
+  const walletBalance = readWalletBalance(wallet);
   const [showRotateConfirm, setShowRotateConfirm] = useState(false);
   const [newCode, setNewCode] = useState(null);
   const [rotating, setRotating] = useState(false);
@@ -677,10 +679,12 @@ export default function HealthCabinet({
         <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
           {wallet && (
             <div style={{ fontSize: 13, color: "#5f574f" }}>
-              <span style={{ color: "#8a7e72" }}>Баланс </span>
-              <span style={{ fontWeight: 700 }}>{Number(wallet.balance_total ?? 0).toLocaleString()}</span>
-              <span style={{ color: "#8a7e72", marginLeft: 8 }}>Доступно {Number(wallet.available_credits ?? 0).toLocaleString()}</span>
-              {(wallet.reserved_credits ?? 0) > 0 && <span style={{ color: "#8a7e72", marginLeft: 8 }}>Резерв {Number(wallet.reserved_credits).toLocaleString()}</span>}
+              {walletBalance ? <>
+                <span style={{ color: "#8a7e72" }}>Баланс </span>
+                <span style={{ fontWeight: 700 }}>{walletBalance.total.toLocaleString("ru-RU")}</span>
+                <span style={{ color: "#8a7e72", marginLeft: 8 }}>Доступно {walletBalance.available.toLocaleString("ru-RU")}</span>
+                {walletBalance.reserved !== null && walletBalance.reserved > 0 && <span style={{ color: "#8a7e72", marginLeft: 8 }}>Резерв {walletBalance.reserved.toLocaleString("ru-RU")}</span>}
+              </> : "Баланс временно недоступен"}
             </div>
           )}
           <div style={{ fontSize: 13, color: "#8a7e72" }}>

@@ -35,7 +35,12 @@ async function installMocks(context) {
     if (body.action === "me") return route.fulfill({ status: 401, json: { ok: false, error: "Требуется авторизация" } });
     if (body.action === "login") return ok(route, {
       expert: { id: "synthetic-a38-doctor", name: "A38 Synthetic Specialist", specialty: "Synthetic", allowed_modules: ["support", "body"] },
-      memberships: [{ membership_id: "a38-membership", organization_id: organizationId, organization_name: "A38 Synthetic Organization", status: "active" }],
+      memberships: [{
+        membership_id: "a38-membership",
+        organization_id: organizationId,
+        organization_name: "A38-Synthetic-Organization-With-A-Very-Long-Compatibility-Acceptance-Name-0123456789",
+        status: "active",
+      }],
     });
     if (body.action === "listClients") return ok(route, { clients: [] });
     if (body.action === "listInvitations") return ok(route, { invitations: [] });
@@ -149,11 +154,66 @@ async function overlappingControls(page) {
   });
 }
 
+async function useNarrowVisualViewport(page) {
+  await page.evaluate(() => {
+    const listeners = new Map();
+    const visualViewport = {
+      width: 360,
+      height: 844,
+      offsetLeft: 15,
+      offsetTop: 0,
+      pageLeft: 15,
+      pageTop: 0,
+      scale: 1,
+      addEventListener(type, listener) {
+        const entries = listeners.get(type) || new Set();
+        entries.add(listener);
+        listeners.set(type, entries);
+      },
+      removeEventListener(type, listener) {
+        listeners.get(type)?.delete(listener);
+      },
+    };
+    Object.defineProperty(window, "visualViewport", { configurable: true, value: visualViewport });
+    window.dispatchEvent(new Event("resize"));
+  });
+}
+
+async function assertMobileTourAlignment(page, label) {
+  await page.waitForTimeout(120);
+  const metrics = await page.evaluate(() => {
+    const dialog = document.querySelector('[data-testid="mp-tour-dialog"]');
+    const next = document.querySelector('[data-testid="mp-tour-next"]');
+    const dialogRect = dialog?.getBoundingClientRect();
+    const nextRect = next?.getBoundingClientRect();
+    const left = window.visualViewport?.offsetLeft || 0;
+    const right = left + (window.visualViewport?.width || window.innerWidth);
+    return {
+      dialog: dialogRect ? { left: dialogRect.left, right: dialogRect.right } : null,
+      next: nextRect ? { left: nextRect.left, right: nextRect.right } : null,
+      viewport: { left, right },
+      scrollWidth: document.documentElement.scrollWidth,
+      clientWidth: document.documentElement.clientWidth,
+      overflowWrap: dialog ? getComputedStyle(dialog).overflowWrap : "",
+    };
+  });
+  assert(metrics.dialog, label + ": dialog exists");
+  assert(metrics.dialog.left >= metrics.viewport.left - 1, label + ": dialog starts inside Visual Viewport");
+  assert(metrics.dialog.right <= metrics.viewport.right + 1, label + ": dialog ends inside Visual Viewport");
+  assert(Math.abs((metrics.dialog.left - metrics.viewport.left) - (metrics.viewport.right - metrics.dialog.right)) <= 1.5,
+    label + ": dialog has symmetric Visual Viewport gutters");
+  assert(metrics.next && metrics.next.left >= metrics.viewport.left - 1 && metrics.next.right <= metrics.viewport.right + 1,
+    label + ": Next remains fully visible");
+  assert.equal(metrics.scrollWidth <= metrics.clientWidth + 1, true, label + ": long organization text creates no horizontal overflow");
+  assert.equal(metrics.overflowWrap, "anywhere", label + ": long tour text is allowed to wrap");
+}
+
 async function completeReadyTour(page, label) {
   await page.getByTestId("specialist-nav-overview").click();
   await page.getByTestId("mp-start-tour").click();
   for (let step = 1; step <= 3; step++) {
     await page.getByText("Шаг " + step + " из 3").waitFor();
+    if (label.includes("mobile")) await assertMobileTourAlignment(page, label + ": step " + step);
     assert.deepEqual(await overlappingControls(page), [], label + ": step " + step + " does not cover visible controls");
     const next = page.getByTestId("mp-tour-next");
     assert.equal(await next.isEnabled(), true, label + ": step " + step + " is ready");
@@ -285,6 +345,7 @@ try {
   await page.setViewportSize({ width: 390, height: 844 });
   await login(page, "support");
   await page.getByText(/Рабочее пространство: Точка Опоры/).waitFor();
+  await useNarrowVisualViewport(page);
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1), true, "Support cabinet has no horizontal overflow on a phone");
   await completeReadyTour(page, "Support mobile");
   assert.equal(state.services[0].is_active, false, "Support mobile tour leaves the service unpublished");
@@ -301,6 +362,7 @@ try {
   await page.setViewportSize({ width: 390, height: 844 });
   await login(page, "body");
   await page.getByText(/Рабочее пространство: Здоровье & Стройность/).waitFor();
+  await useNarrowVisualViewport(page);
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1), true, "practice cabinet has no horizontal overflow on a phone");
   await completeReadyTour(page, "Health mobile");
   assert.equal(state.services[0].is_active, false, "all four tour variants preserve the draft");

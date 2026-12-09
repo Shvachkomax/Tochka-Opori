@@ -10,6 +10,7 @@ import {
   patientTourStorageKey,
   shouldInviteToPatientTour,
 } from "../lib/my-practice/patient-onboarding-tour.js";
+import { readFiniteWalletAmount, readWalletBalance } from "../src/lib/walletBalance.js";
 
 const expectedIds = ["overview", "diary", "ai", "specialist", "booking", "health", "complete"];
 assert.deepEqual(PATIENT_TOUR_STEPS.support.map(({ id }) => id), expectedIds);
@@ -41,6 +42,16 @@ assert.match(patientTourStepStatus("booking", { specialists: 1, services: 0 }), 
 assert.doesNotMatch(patientTourStepStatus("booking", { specialists: 1, services: 0 }), /отсутствует врач/i);
 assert.match(patientTourStepStatus("booking", { unavailable: true }), /временно недоступен/);
 
+assert.equal(readFiniteWalletAmount(0), 0, "a real zero balance remains available");
+assert.equal(readFiniteWalletAmount("22000"), 22000, "numeric API values are normalized");
+assert.equal(readFiniteWalletAmount(undefined), null, "missing balance stays unknown");
+assert.equal(readFiniteWalletAmount("not-a-number"), null, "invalid balance never becomes NaN in the UI");
+assert.deepEqual(readWalletBalance({ balance_total: "22000", available_credits: 22000, reserved_credits: 0 }), {
+  total: 22000, available: 22000, reserved: 0,
+});
+assert.equal(readWalletBalance({ balance_total: Number.NaN, available_credits: undefined }), null,
+  "an unavailable wallet renders a neutral state instead of a false zero");
+
 const app = readFileSync(new URL("../src/App.jsx", import.meta.url), "utf8");
 const health = readFileSync(new URL("../src/HealthCabinet.jsx", import.meta.url), "utf8");
 const booking = readFileSync(new URL("../src/pages/specialist/PracticePatientBooking.jsx", import.meta.url), "utf8");
@@ -51,6 +62,9 @@ const sharedCss = readFileSync(new URL("../src/components/GuidedTour.css", impor
 
 assert.ok(app.includes('<PatientCabinetTour profile="support"'));
 assert.ok(health.includes('<PatientCabinetTour profile="health"'));
+assert.ok(app.includes("Баланс временно недоступен"), "Support uses a neutral unavailable balance label");
+assert.ok(health.includes("Баланс временно недоступен"), "Health uses a neutral unavailable balance label");
+assert.ok(booking.includes("readFiniteWalletAmount(result.available_credits)"), "compatibility response cannot write an unknown balance into cabinet state");
 for (const target of ["patient-overview", "patient-diary", "patient-ai", "patient-specialist", "patient-booking", "patient-health"]) {
   assert.ok(`${app}\n${health}\n${booking}`.includes(`data-tour-target="${target}"`), `real DOM target ${target} exists`);
 }

@@ -19,6 +19,11 @@
   max-width: 100%;
 }
 
+.specialist-card,
+[data-testid="active-specialist-context"] {
+  overflow-wrap: anywhere;
+}
+
 .specialist-option-label,
 .specialist-module-button {
   min-width: 0;
