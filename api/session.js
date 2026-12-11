@@ -17,6 +17,7 @@ import {
   getOwnerType,
   getContinuationAttemptKey,
   isLegacyShortCode,
+  shouldMigrateContinuationCredential,
   ContinuationConfigError,
   CONTINUATION_HASH_VERSION,
   SUPPORTED_MODULES,
@@ -1793,7 +1794,7 @@ async function handleExchangeContinuationCredential(req, res, { linkProfiles = f
       return res.status(commonError.status).json(commonError.data);
     }
 
-    if (matchedHashVersion === CONTINUATION_HASH_VERSION.legacy) {
+    if (shouldMigrateContinuationCredential(matchedHashVersion)) {
       try {
         const migration = await migrateContinuationCredentialHashToV2({
           credentialId: credential.id,

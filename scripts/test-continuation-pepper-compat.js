@@ -9,6 +9,7 @@ import {
   getContinuationSecretHashVersion,
   hashContinuationSecret,
   hashContinuationSecretV2,
+  shouldMigrateContinuationCredential,
   verifyContinuationSecret,
   verifyContinuationSecretVersion,
 } from "../lib/session/continuation-credential.js";
@@ -77,6 +78,11 @@ assert.ok(existingLimiterState.get(legacyAttemptKey).locked_until, "the preserve
 configure({ writes: "false" });
 assert.equal(verifyContinuationSecret(SECRET, legacyHash), true, "rollback baseline verifies legacy credentials");
 assert.equal(verifyContinuationSecret(SECRET, v2Hash), true, "rollback baseline verifies V2 credentials");
+assert.equal(
+  shouldMigrateContinuationCredential(CONTINUATION_HASH_VERSION.legacy),
+  false,
+  "B0 never schedules lazy migration",
+);
 assert.throws(
   () => generateContinuationCredential("support"),
   (error) => error instanceof ContinuationConfigError,
@@ -158,6 +164,27 @@ const migrationRow = {
   secret_version: 3,
   revoked_at: null,
 };
+const b0Store = createCredentialStore(migrationRow);
+const b0Migration = await migrateContinuationCredentialHashToV2({
+  credentialId: migrationRow.id,
+  legacyHash,
+  secret: SECRET,
+  supabase: b0Store,
+});
+assert.deepEqual(b0Migration, { migrated: false, concurrent: false, skipped: true });
+assert.equal(b0Store.row.secret_hash, legacyHash, "B0 leaves the stored legacy hash unchanged");
+
+configure({ writes: "true" });
+assert.equal(
+  shouldMigrateContinuationCredential(CONTINUATION_HASH_VERSION.legacy),
+  true,
+  "B1 schedules lazy migration for a verified legacy credential",
+);
+assert.equal(
+  shouldMigrateContinuationCredential(CONTINUATION_HASH_VERSION.v2),
+  false,
+  "B1 never rewrites an existing V2 credential",
+);
 const migrationStore = createCredentialStore(migrationRow);
 const migrated = await migrateContinuationCredentialHashToV2({
   credentialId: migrationRow.id,
