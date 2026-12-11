@@ -12,16 +12,20 @@ import { isMyPracticeServerEnabled } from "../lib/my-practice/workspace-handler.
 import { accessTokenMatchesHash, hashAccessToken, resolveSessionAccess, validateSessionAccess, generateSessionAccessToken } from "../lib/security/access-token.js";
 import {
   parseContinuationCredential,
-  verifyContinuationSecret,
+  verifyContinuationSecretVersion,
+  getContinuationAttemptKeyVersion,
   getOwnerType,
   getContinuationAttemptKey,
   isLegacyShortCode,
   ContinuationConfigError,
+  CONTINUATION_HASH_VERSION,
   SUPPORTED_MODULES,
 } from "../lib/session/continuation-credential.js";
 import {
   getOrCreateContinuationCredential,
   rotateContinuationCredential,
+  migrateContinuationCredentialHashToV2,
+  ContinuationCredentialConflictError,
   fingerprint,
 } from "../lib/session/continuation-store.js";
 import { resolveContinuationRegenerationOwner } from "../lib/session/continuation-access.js";
@@ -1708,13 +1712,24 @@ async function handleExchangeContinuationCredential(req, res, { linkProfiles = f
     const abuseLimited = await abuseLimit(req, res);
     if (abuseLimited) return;
 
-    // Unified failure limiter keyed by IP + HMAC(lookup_code). It works identically
-    // whether the lookup_code exists in continuation_credentials or not, preventing
-    // enumeration of existing credentials.
+    // Resolve the hash generation before selecting the rate-limit key. Existing
+    // legacy credentials keep their exact legacy attempt key, so active locks are
+    // not reset during migration. V2 and unknown lookups use the strong V2 key.
+    // Every path performs the same credential lookup and returns the same generic
+    // invalid-code response, preserving lookup indistinguishability.
+    const { data: credential } = await supabase
+      .from("continuation_credentials")
+      .select("id, module, owner_type, owner_id, lookup_code, secret_hash, secret_version, revoked_at, created_at")
+      .eq("lookup_code", parsed.lookupCode)
+      .maybeSingle();
+
+    const credentialFound = !!credential;
+    const isRevoked = credential && credential.revoked_at;
+    const attemptKeyVersion = getContinuationAttemptKeyVersion(credential?.secret_hash);
     const clientIp = getClientIp(req);
     let attemptKey;
     try {
-      attemptKey = getContinuationAttemptKey(clientIp, parsed.lookupCode);
+      attemptKey = getContinuationAttemptKey(clientIp, parsed.lookupCode, attemptKeyVersion);
     } catch (pepperError) {
       if (pepperError instanceof ContinuationConfigError) {
         console.error("handleExchangeContinuationCredential: config error", pepperError.message);
@@ -1726,7 +1741,7 @@ async function handleExchangeContinuationCredential(req, res, { linkProfiles = f
     const now = new Date().toISOString();
     const commonError = { status: 401, data: { ok: false, error: EXCHANGE_RATE_LIMIT_ERROR } };
 
-    // Check existing lock first (before touching the credential row).
+    // Check the version-compatible lock before any secret verification.
     const { data: existingAttempts } = await supabase
       .from("continuation_failed_attempts")
       .select("failed_attempt_count, locked_until")
@@ -1737,18 +1752,12 @@ async function handleExchangeContinuationCredential(req, res, { linkProfiles = f
       return res.status(429).json({ ok: false, error: EXCHANGE_RATE_LIMIT_ERROR });
     }
 
-    const { data: credential } = await supabase
-      .from("continuation_credentials")
-      .select("id, module, owner_type, owner_id, lookup_code, secret_hash, secret_version, revoked_at, created_at")
-      .eq("lookup_code", parsed.lookupCode)
-      .maybeSingle();
-
-    const credentialFound = !!credential;
-    const isRevoked = credential && credential.revoked_at;
-    const secretValid = credential
+    const matchedHashVersion = credential
       && credential.module === reqModule
       && !credential.revoked_at
-      && verifyContinuationSecret(parsed.secret, credential.secret_hash);
+      ? verifyContinuationSecretVersion(parsed.secret, credential.secret_hash)
+      : null;
+    const secretValid = matchedHashVersion !== null;
 
     if (!secretValid) {
       // Specific error for revoked credentials
@@ -1782,6 +1791,28 @@ async function handleExchangeContinuationCredential(req, res, { linkProfiles = f
       }
 
       return res.status(commonError.status).json(commonError.data);
+    }
+
+    if (matchedHashVersion === CONTINUATION_HASH_VERSION.legacy) {
+      try {
+        const migration = await migrateContinuationCredentialHashToV2({
+          credentialId: credential.id,
+          legacyHash: credential.secret_hash,
+          secret: parsed.secret,
+          supabase,
+        });
+        console.log("[continuation-migrate]", JSON.stringify({
+          credential_id_fingerprint: fingerprint(credential.id),
+          migrated: migration.migrated,
+          concurrent: migration.concurrent,
+        }));
+      } catch (migrationError) {
+        if (migrationError instanceof ContinuationCredentialConflictError) {
+          return res.status(commonError.status).json(commonError.data);
+        }
+        console.error("handleExchangeContinuationCredential: lazy migration failed", migrationError.message);
+        return res.status(500).json({ ok: false, error: "Не удалось проверить данные. Попробуйте ещё раз." });
+      }
     }
 
     // Success: clear failures for this IP + lookup pair, issue new access token.
@@ -1962,6 +1993,9 @@ async function handleRegenerateContinuationCredential(req, res) {
     if (error instanceof ContinuationConfigError) {
       console.error("handleRegenerateContinuationCredential: config error", error.message);
       return res.status(500).json({ ok: false, error: "Server configuration error" });
+    }
+    if (error instanceof ContinuationCredentialConflictError) {
+      return res.status(409).json({ ok: false, error: "Код уже изменён в другом запросе. Обновите кабинет." });
     }
     console.error("handleRegenerateContinuationCredential error:", error.message);
     return res.status(500).json({ ok: false, error: "Не удалось создать новый код продолжения." });

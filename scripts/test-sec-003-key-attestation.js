@@ -153,7 +153,9 @@ const runtimeBase = {
   [RUNTIME_ISOLATION_ENV.expectedProjectRef]: TRUSTED_SUPABASE_PROJECTS.test.projectRef,
   SUPABASE_URL: TRUSTED_SUPABASE_PROJECTS.test.url,
   SUPABASE_SERVICE_ROLE_KEY: validTestLegacyKey,
-  CONTINUATION_SECRET_PEPPER: "synthetic-preview-pepper-with-at-least-32-bytes",
+  CONTINUATION_SECRET_PEPPER: "legacy-preview-pepper",
+  CONTINUATION_SECRET_PEPPER_V2: "synthetic-preview-v2-pepper-with-at-least-32-bytes",
+  CONTINUATION_CREDENTIAL_V2_WRITE_ENABLED: "true",
 };
 
 for (const [name, fingerprint] of [

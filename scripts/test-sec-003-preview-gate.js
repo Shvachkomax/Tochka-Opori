@@ -42,7 +42,9 @@ const validPreview = Object.freeze({
   SUPABASE_URL: testDatabase.url,
   SUPABASE_SERVICE_ROLE_KEY: validTestKey,
   [RUNTIME_ISOLATION_ENV.serviceRoleKeyFingerprint]: fingerprintServerCredential(validTestKey),
-  CONTINUATION_SECRET_PEPPER: "synthetic-preview-pepper-with-at-least-32-bytes",
+  CONTINUATION_SECRET_PEPPER: "legacy-preview-pepper",
+  CONTINUATION_SECRET_PEPPER_V2: "synthetic-preview-v2-pepper-with-at-least-32-bytes",
+  CONTINUATION_CREDENTIAL_V2_WRITE_ENABLED: "true",
 });
 
 const validProduction = Object.freeze({
@@ -56,7 +58,9 @@ const validProduction = Object.freeze({
   SUPABASE_URL: liveDatabase.url,
   SUPABASE_SERVICE_ROLE_KEY: validLiveKey,
   [RUNTIME_ISOLATION_ENV.serviceRoleKeyFingerprint]: fingerprintServerCredential(validLiveKey),
-  CONTINUATION_SECRET_PEPPER: "synthetic-production-pepper-with-at-least-32-bytes",
+  CONTINUATION_SECRET_PEPPER: "legacy-production-pepper",
+  CONTINUATION_SECRET_PEPPER_V2: "synthetic-production-v2-pepper-with-at-least-32-bytes",
+  CONTINUATION_CREDENTIAL_V2_WRITE_ENABLED: "true",
 });
 
 function changed(name, value) {
@@ -110,10 +114,21 @@ const blockedCases = [
   changed("wrong legacy role", {
     SUPABASE_SERVICE_ROLE_KEY: legacyKey(testDatabase.projectRef, "anon"),
   }),
-  without("missing continuation pepper", "CONTINUATION_SECRET_PEPPER"),
-  changed("short continuation pepper", { CONTINUATION_SECRET_PEPPER: "too-short" }),
-  changed("pepper reused as DB credential", {
+  without("missing legacy continuation pepper", "CONTINUATION_SECRET_PEPPER"),
+  without("missing V2 continuation pepper", "CONTINUATION_SECRET_PEPPER_V2"),
+  changed("short V2 continuation pepper", { CONTINUATION_SECRET_PEPPER_V2: "too-short" }),
+  changed("legacy pepper reused as DB credential", {
     CONTINUATION_SECRET_PEPPER: validPreview.SUPABASE_SERVICE_ROLE_KEY,
+  }),
+  changed("V2 pepper reused as DB credential", {
+    CONTINUATION_SECRET_PEPPER_V2: validPreview.SUPABASE_SERVICE_ROLE_KEY,
+  }),
+  changed("V2 pepper reused as legacy pepper", {
+    CONTINUATION_SECRET_PEPPER_V2: validPreview.CONTINUATION_SECRET_PEPPER,
+  }),
+  without("missing V2 write mode", "CONTINUATION_CREDENTIAL_V2_WRITE_ENABLED"),
+  changed("ambiguous V2 write mode", {
+    CONTINUATION_CREDENTIAL_V2_WRITE_ENABLED: "yes",
   }),
 ];
 
@@ -168,13 +183,21 @@ function expectMockClient(env, expectedUrl) {
 
 expectMockClient(validPreview, testDatabase.url);
 expectMockClient(validProduction, liveDatabase.url);
+assert.equal(assertRuntimeDatabaseIsolation(validPreview).continuationV2WritesEnabled, true);
+assert.equal(assertRuntimeDatabaseIsolation({
+  ...validProduction,
+  CONTINUATION_CREDENTIAL_V2_WRITE_ENABLED: "false",
+}).continuationV2WritesEnabled, false);
+checks += 2;
 expectMockClient({
   DEPLOYMENT_PURPOSE: "test",
   [RUNTIME_ISOLATION_ENV.expectedProjectRef]: testDatabase.projectRef,
   SUPABASE_URL: testDatabase.url,
   SUPABASE_SERVICE_ROLE_KEY: validTestKey,
   [RUNTIME_ISOLATION_ENV.serviceRoleKeyFingerprint]: fingerprintServerCredential(validTestKey),
-  CONTINUATION_SECRET_PEPPER: "synthetic-local-pepper-with-at-least-32-bytes",
+  CONTINUATION_SECRET_PEPPER: "legacy-local-pepper",
+  CONTINUATION_SECRET_PEPPER_V2: "synthetic-local-v2-pepper-with-at-least-32-bytes",
+  CONTINUATION_CREDENTIAL_V2_WRITE_ENABLED: "true",
 }, testDatabase.url);
 
 // An allowlisted test project may be production-shaped, but it is still bound
@@ -215,7 +238,9 @@ for (const [name, env] of [
     SUPABASE_URL: testDatabase.url,
     SUPABASE_SERVICE_ROLE_KEY: validTestKey,
     [RUNTIME_ISOLATION_ENV.serviceRoleKeyFingerprint]: fingerprintServerCredential(validTestKey),
-    CONTINUATION_SECRET_PEPPER: "synthetic-local-pepper-with-at-least-32-bytes",
+    CONTINUATION_SECRET_PEPPER: "legacy-local-pepper",
+    CONTINUATION_SECRET_PEPPER_V2: "synthetic-local-v2-pepper-with-at-least-32-bytes",
+    CONTINUATION_CREDENTIAL_V2_WRITE_ENABLED: "true",
   }],
 ]) {
   let clientCreations = 0;

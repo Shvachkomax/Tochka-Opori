@@ -16,7 +16,9 @@ import { rotateContinuationCredential } from "../lib/session/continuation-store.
 import { buildSpecialistRequestContext } from "../lib/specialist/request-context.js";
 import { isAnMedSupportFeatureEnabled } from "../lib/security/module-availability.js";
 
-process.env.CONTINUATION_SECRET_PEPPER = "synthetic-test-pepper-only";
+process.env.CONTINUATION_SECRET_PEPPER = "legacy-test-pepper";
+process.env.CONTINUATION_SECRET_PEPPER_V2 = "synthetic-test-v2-pepper-with-at-least-32-bytes";
+process.env.CONTINUATION_CREDENTIAL_V2_WRITE_ENABLED = "true";
 
 assert.equal(makeSessionSummary({ patient_text: "Последние недели плохо сплю и тревожусь. Дальше текст." }), "Последние недели плохо сплю и тревожусь");
 assert.equal(makeSessionSummary({ patient_text: "", json_data: { isContinuation: true } }), "Продолжение разговора");
@@ -72,12 +74,14 @@ const credentialStore = {
         return query;
       },
       update(patch) {
-        let id = null;
+        const filters = {};
         const update = {
-          eq(column, value) { if (column === "id") id = value; return update; },
+          eq(column, value) { filters[column] = value; return update; },
+          is(column, value) { filters[column] = value; return update; },
           select() { return update; },
-          async single() {
-            if (store.row.id !== id) return { data: null, error: new Error("not found") };
+          async maybeSingle() {
+            const matches = Object.entries(filters).every(([column, value]) => store.row[column] === value);
+            if (!matches) return { data: null, error: null };
             Object.assign(store.row, structuredClone(patch));
             return { data: structuredClone(store.row), error: null };
           },
