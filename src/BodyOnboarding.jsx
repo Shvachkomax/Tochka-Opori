@@ -1,5 +1,4 @@
 import React, { useState, useEffect } from "react";
-import { getClientToken } from "./lib/clientToken.js";
 import PlateGuide from "./PlateGuide.jsx";
 import { getBodySession } from "./lib/sessionAccess.js";
 
@@ -94,13 +93,9 @@ export default function BodyOnboarding({ onComplete, onSkip }) {
       const saved = getBodySession();
       if (!saved.sessionId || !saved.accessToken) return;
       try {
-        let token;
-        try { token = await getClientToken("body", "session"); } catch {}
-        const hdrs = { "Content-Type": "application/json" };
-        if (token) hdrs["Authorization"] = `Bearer ${token}`;
         const res = await fetch("/api/session", {
           method: "POST",
-          headers: hdrs,
+          headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ action: "getBodyOnboarding", session_id: saved.sessionId, access_token: saved.accessToken }),
         });
         const data = await res.json();
@@ -139,11 +134,6 @@ export default function BodyOnboarding({ onComplete, onSkip }) {
       return;
     }
     try {
-      let token;
-      try { token = await getClientToken("body", "session"); } catch {}
-      const hdrs = { "Content-Type": "application/json" };
-      if (token) hdrs["Authorization"] = `Bearer ${token}`;
-
       const onboarding = {
         intro_completed: true,
         activity_tracker_used: trackerUsed != null && trackerUsed !== "none",
@@ -158,7 +148,7 @@ export default function BodyOnboarding({ onComplete, onSkip }) {
 
       const res = await fetch("/api/session", {
         method: "POST",
-        headers: hdrs,
+        headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ action: "saveBodyOnboarding", session_id: saved.sessionId, access_token: saved.accessToken, onboarding }),
       });
       const data = await res.json();

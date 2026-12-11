@@ -1,4 +1,10 @@
 {
+  "git": {
+    "deploymentEnabled": {
+      "main": false,
+      "release/a3-a5-production": false
+    }
+  },
   "rewrites": [
     {
       "source": "/((?!api/.*|audio/.*|support-practices/.*).*)",

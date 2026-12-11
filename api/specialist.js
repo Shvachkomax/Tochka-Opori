@@ -1,3 +1,5 @@
+import { handleMedicalRecord } from "../lib/clinical/medical-record.js";
+import { handlePatientDraft,loadPatientDraftSources } from "../lib/clinical/patient-draft-summary.js";
 import { deploymentOrganizationId } from "../lib/security/deployment-scope.js";
 import crypto from "node:crypto";
 import { getSupabase } from "../lib/supabase.js";
@@ -11,11 +13,19 @@ import { medicationRpcForClinicalArchive } from "../lib/clinical/medication-arch
 import { getPilotId, isAnMedSupportOnlyDeployment, rejectUnavailableModule } from "../lib/security/module-availability.js";
 import { handlePartnerProgram } from "../lib/partners/program-handler.js";
 import { loadSpecialistMemberships } from "../lib/specialist-memberships.js";
-import { handleMyPracticeWorkspace, isMyPracticeServerEnabled } from "../lib/my-practice/workspace-handler.js";
+import {
+  handleMyPracticeWorkspace,
+  isMyPracticeServerEnabled,
+  isMyPracticeTestServerEnabled,
+} from "../lib/my-practice/workspace-handler.js";
 import { buildSpecialistClientList } from "../lib/specialist-client-list.js";
 import { normalizeInvitationStatuses } from "../lib/session/cabinet-presenters.js";
 import { buildSpecialistRequestContext } from "../lib/specialist/request-context.js";
 import { canViewExpandedPatientData } from "../lib/specialist/access-policy.js";
+import {
+  resolveClinicalPatientOwner,
+  resolvePatientRelationshipIdentity,
+} from "../lib/specialist/patient-owner.js";
 import {
   SAFE_MEDICATION_PERMISSION_KEYS,
   getMedicationOrderForOwner,
@@ -143,7 +153,7 @@ export default async function handler(req, res) {
   applyCors(req, res);
 
   // This preview branch must not use inherited Production credentials.
-  if (process.env.MY_PRACTICE_REQUIRE_TEST_DB === "true" && !isMyPracticeServerEnabled(process.env)) {
+  if (process.env.MY_PRACTICE_REQUIRE_TEST_DB === "true" && !isMyPracticeTestServerEnabled(process.env)) {
     res.setHeader("Cache-Control", "no-store");
     return res.status(503).json({
       ok: false,
@@ -206,6 +216,8 @@ export default async function handler(req, res) {
         return await handleLogout(req, res);
       case "listClients":
         return await handleListClients(req, res);
+      case "revokePatientLink":
+        return await handleRevokePatientLink(req, res);
       case "getMyPracticeWorkspace":
       case "saveMyPracticeWorkspace":
         return await handleMyPracticeWorkspace(req, res, { authorizeSpecialist, getSupabase });
@@ -215,6 +227,15 @@ export default async function handler(req, res) {
         return await handleGetClientOverview(req, res);
       case "getClientProfessionalAnalysis":
         return await handleGetClientProfessionalAnalysis(req, res);
+      case "getPatientDraftSummary":
+        if (!assertCookieOrigin(req,res)) return;
+        return await handlePatientDraft(req,res,{enabled:()=>isMyPracticeServerEnabled(),authorize:authorizeMedicalRecord,getSupabase,load:loadPatientDraftSources});
+      case "listMedicalEncounters":
+      case "saveMedicalEncounter":
+        if (!assertCookieOrigin(req,res)) return;
+        return await handleMedicalRecord(req,res,{
+          enabled:()=>isMyPracticeServerEnabled(), getSupabase, authorize:authorizeMedicalRecord,
+        });
       case "getClinicalTimeline":
         return await handleGetClinicalTimeline(req, res);
       case "getBodyClientOverview":
@@ -290,16 +311,13 @@ async function resolveSupportMedicationClient({ expert, memberships, clientRef, 
   if (!canViewExpandedPatientData(resolved)) {
     return { ok: false, status: 403, error: "Уровень доступа не разрешает просмотр подробных данных пациента." };
   }
-  if (!resolved.publicCode) return { ok: false, status: 403, error: "Владелец клиента не определён." };
-
-  const { data: session, error } = await getSupabase()
-    .from("sessions")
-    .select("anonymous_owner_id")
-    .eq("public_code", resolved.publicCode)
-    .eq("module", "support")
-    .maybeSingle();
-  if (error || !session?.anonymous_owner_id) return { ok: false, status: 404, error: "Пациент не найден." };
-  return { ...resolved, ownerType: "anonymous_case", ownerId: session.anonymous_owner_id };
+  const owner = await resolveClinicalPatientOwner({
+    resolved,
+    module: "support",
+    supabase: getSupabase(),
+    pilotId: getPilotId(),
+  });
+  return owner.ok ? { ...resolved, ...owner } : owner;
 }
 
 async function getVerifiedMedicationAuthorizationId({ expertId, organizationId }) {
@@ -437,17 +455,19 @@ async function handleListPatientReportedMedicationOrders(req, res) {
     module,
   });
   if (!resolved.ok) return res.status(resolved.status || 403).json({ ok: false, error: resolved.error });
-
-  let ownerId = resolved.ownerId;
-  let ownerType = resolved.ownerType;
-  const sourceModule = module === "body" ? "health" : "support";
-  if (module === "support") {
-    const { data: session, error } = await getSupabase().from("sessions")
-      .select("anonymous_owner_id").eq("public_code", resolved.publicCode).eq("module", "support").maybeSingle();
-    if (error || !session?.anonymous_owner_id) return res.status(404).json({ ok: false, error: "Пациент не найден." });
-    ownerId = session.anonymous_owner_id;
-    ownerType = "anonymous_case";
+  if (!canViewExpandedPatientData(resolved)) {
+    return res.status(403).json({ ok: false, error: "Уровень доступа не разрешает просмотр подробных данных пациента." });
   }
+  const owner = await resolveClinicalPatientOwner({
+    resolved,
+    module,
+    supabase: getSupabase(),
+    pilotId: getPilotId(),
+  });
+  if (!owner.ok) return res.status(owner.status || 403).json({ ok: false, error: owner.error });
+
+  const { ownerId, ownerType } = owner;
+  const sourceModule = module === "body" ? "health" : "support";
   if (!ownerId || ownerType !== (module === "body" ? "anonymous_profile" : "anonymous_case")) {
     return res.status(403).json({ ok: false, error: "Доступ к данным пациента запрещён." });
   }
@@ -469,7 +489,6 @@ async function handleListPatientReportedMedicationOrders(req, res) {
     .eq("owner_type", ownerType).eq("owner_id", ownerId).gte("scheduled_date", since)
     .order("scheduled_date", { ascending: false }).limit(200);
   if (intakeError) return medicationErrorResponse(res, intakeError, "Не удалось загрузить отметки приёма.");
-  const owner = { ownerType, ownerId, sourceModule };
   return res.status(200).json({
     ok: true,
     orders: ownedOrders.map((order) => ({
@@ -798,11 +817,14 @@ async function handleListClients(req, res) {
   const { expert, memberships } = authResult;
   const { organization_id: orgId, module } = req.body || {};
 
-  // Validate working context
-  const ctx = validateSpecialistContext({ memberships, organizationId: orgId, module, allowedModules: expert.allowed_modules });
+  // "All directions" is a list-only aggregate. It is permitted exclusively
+  // for experts entitled to both modules and never unlocks a combined medical
+  // record: every returned row retains its own module and opaque client_ref.
+  const ctx = validateSpecialistWorkspaceContext({ memberships, organizationId: orgId, module, allowedModules: expert.allowed_modules });
   if (!ctx.ok) {
     return res.status(403).json({ ok: false, error: ctx.error });
   }
+  const modules = module === "all" ? ["support", "body"] : [module];
 
   const supabase = getSupabase();
   // ── 1. Primary assignments ──────────────────────────────
@@ -810,7 +832,7 @@ async function handleListClients(req, res) {
     .from("patient_assignments")
     .select("id, public_code, owner_type, owner_id, organization_id, primary_expert_id, status, module, patient_label, updated_at")
     .eq("primary_expert_id", expert.id)
-    .eq("module", module)
+    .in("module", modules)
     .eq("status", "active");
 
   // organization_id: NULL means private practice — use .is() for NULL
@@ -827,7 +849,7 @@ async function handleListClients(req, res) {
     .from("patient_access")
     .select("id, public_code, owner_type, owner_id, organization_id, expert_id, access_role, status, module")
     .eq("expert_id", expert.id)
-    .eq("module", module)
+    .in("module", modules)
     .eq("status", "active");
 
   if (orgId === null) {
@@ -862,22 +884,115 @@ async function handleListClients(req, res) {
     }
   }
 
-  const result = buildSpecialistClientList({
-    module,
-    assignments: assignments || [],
-    accessRows: accessRows || [],
+  const result = modules.flatMap((currentModule) => buildSpecialistClientList({
+    module: currentModule,
+    assignments: (assignments || []).filter((row) => row.module === currentModule),
+    accessRows: (accessRows || []).filter((row) => row.module === currentModule),
     bodyDisplayNames,
+  }));
+
+  // This is metadata for the list only. It is deliberately derived from the
+  // already-authorized relationship rows and never reads clinical content.
+  const clientByOwner = new Map();
+  for (const row of [...(assignments || []), ...(accessRows || [])]) {
+    if (row.owner_type && row.owner_id) {
+      clientByOwner.set(`${row.module}:${row.owner_type}:${row.owner_id}`, row.primary_expert_id ? `assignment:${row.id}` : `access:${row.id}`);
+    }
+  }
+  let bookingQuery = supabase
+    .from("practice_bookings")
+    .select("owner_type, owner_id, starts_at, status, organization_id")
+    .eq("expert_id", expert.id)
+    .eq("status", "confirmed")
+    .gte("starts_at", new Date().toISOString());
+  bookingQuery = orgId === null ? bookingQuery.is("organization_id", null) : bookingQuery.eq("organization_id", orgId);
+  const { data: upcomingBookings } = await bookingQuery.order("starts_at", { ascending: true }).limit(200);
+  const nextAppointmentByClient = new Map();
+  for (const booking of upcomingBookings || []) {
+    const bookingModule = booking.owner_type === "anonymous_case" ? "support"
+      : booking.owner_type === "anonymous_profile" ? "body" : null;
+    if (!bookingModule || !modules.includes(bookingModule)) continue;
+    const clientRef = clientByOwner.get(`${bookingModule}:${booking.owner_type}:${booking.owner_id}`);
+    if (clientRef && !nextAppointmentByClient.has(clientRef)) nextAppointmentByClient.set(clientRef, booking.starts_at);
+  }
+  const withUpcomingAppointments = result.map((client) => ({
+    ...client,
+    next_appointment_at: nextAppointmentByClient.get(client.client_ref) || null,
+  }));
+  return res.status(200).json({ ok: true, clients: withUpcomingAppointments });
+}
+
+async function handleRevokePatientLink(req, res) {
+  const authResult = await authorizeSpecialist(req);
+  if (authResult.error) {
+    return res.status(authResult.status).json({ ok: false, error: authResult.error });
+  }
+
+  const { expert, memberships } = authResult;
+  const { client_ref: clientRef, organization_id: orgId = null, module } = req.body || {};
+  if (typeof clientRef !== "string") {
+    return res.status(400).json({ ok: false, error: "Укажите связь с пациентом" });
+  }
+  const ctx = validateSpecialistContext({
+    memberships, organizationId: orgId, module, allowedModules: expert.allowed_modules,
   });
-  return res.status(200).json({ ok: true, clients: result });
+  if (!ctx.ok) return res.status(403).json({ ok: false, error: ctx.error });
+
+  const resolved = await resolveAuthorizedSpecialistClient({
+    expert, memberships, clientRef, organizationId: orgId, module,
+  });
+  if (!resolved.ok) {
+    return res.status(resolved.status || 403).json({ ok: false, error: resolved.error });
+  }
+
+  const supabase = getSupabase();
+  let ownerType = resolved.ownerType;
+  let ownerId = resolved.ownerId;
+  if (module === "support" && !ownerId && resolved.publicCode) {
+    const { data: session } = await supabase.from("sessions")
+      .select("anonymous_owner_id")
+      .eq("public_code", resolved.publicCode)
+      .eq("module", "support")
+      .order("created_at", { ascending: false })
+      .limit(1)
+      .maybeSingle();
+    ownerType = "anonymous_case";
+    ownerId = session?.anonymous_owner_id || null;
+  }
+  if (!ownerType || !ownerId) {
+    return res.status(409).json({ ok: false, error: "Не удалось определить профиль пациента" });
+  }
+
+  const { data, error } = await supabase.rpc("revoke_patient_specialist_link", {
+    p_owner_type: ownerType,
+    p_owner_id: ownerId,
+    p_public_code: resolved.publicCode || null,
+    p_module: module,
+    p_expert_id: expert.id,
+    p_organization_id: orgId,
+  });
+  if (error) {
+    console.error("[specialist:revokePatientLink] RPC error:", error.code);
+    return res.status(503).json({ ok: false, error: "Не удалось отозвать доступ" });
+  }
+  if (!data?.ok) return res.status(400).json({ ok: false, error: data?.error || "Не удалось отозвать доступ" });
+  return res.status(200).json({ ok: true, revoked: Number(data.revoked || 0) });
 }
 
 // ── CLIENT REF RESOLUTION ─────────────────────────────────
 
-async function resolveAuthorizedSpecialistClient({ expert, memberships, clientRef, organizationId, module }) {
-  const supabase = getSupabase();
+export async function resolveAuthorizedSpecialistClient(
+  { expert, memberships, clientRef, organizationId, module },
+  dependencies = {},
+) {
+  if (typeof clientRef !== "string" || !/^(assignment|access):[a-f0-9-]{36}$/i.test(clientRef)) {
+    return { ok: false, error: "Некорректный client_ref", status: 400 };
+  }
+  const supabase = (dependencies.getSupabase || getSupabase)();
   let publicCode = null;
   let ownerType = null;
   let ownerId = null;
+  let identitySource = null;
   let relationship = null;
   let accessRole = null;
 
@@ -908,16 +1023,9 @@ async function resolveAuthorizedSpecialistClient({ expert, memberships, clientRe
     if (assignment.primary_expert_id !== expert.id) {
       return { ok: false, error: "Доступ запрещён", status: 403 };
     }
-    // Body module requires anonymous_profile owner
-    if (module === "body") {
-      if (assignment.owner_type !== "anonymous_profile" || !assignment.owner_id) {
-        return { ok: false, error: "Некорректный владелец", status: 403 };
-      }
-      ownerType = assignment.owner_type;
-      ownerId = assignment.owner_id;
-    } else {
-      publicCode = assignment.public_code;
-    }
+    const identity = resolvePatientRelationshipIdentity(assignment, module);
+    if (!identity.ok) return identity;
+    ({ publicCode, ownerType, ownerId, identitySource } = identity);
     relationship = "primary";
     accessRole = "owner";
   } else if (clientRef.startsWith("access:")) {
@@ -946,23 +1054,16 @@ async function resolveAuthorizedSpecialistClient({ expert, memberships, clientRe
     if (accessRow.expert_id !== expert.id) {
       return { ok: false, error: "Доступ запрещён", status: 403 };
     }
-    // Body module requires anonymous_profile owner
-    if (module === "body") {
-      if (accessRow.owner_type !== "anonymous_profile" || !accessRow.owner_id) {
-        return { ok: false, error: "Некорректный владелец", status: 403 };
-      }
-      ownerType = accessRow.owner_type;
-      ownerId = accessRow.owner_id;
-    } else {
-      publicCode = accessRow.public_code;
-    }
+    const identity = resolvePatientRelationshipIdentity(accessRow, module);
+    if (!identity.ok) return identity;
+    ({ publicCode, ownerType, ownerId, identitySource } = identity);
     relationship = "shared";
     accessRole = accessRow.access_role;
   } else {
     return { ok: false, error: "Некорректный client_ref", status: 400 };
   }
 
-  return { ok: true, publicCode, ownerType, ownerId, relationship, accessRole };
+  return { ok: true, publicCode, ownerType, ownerId, identitySource, relationship, accessRole };
 }
 
 
@@ -1002,19 +1103,14 @@ async function handleGetClinicalTimeline(req, res) {
   if (resolved.relationship !== "primary") {
     return res.status(403).json({ ok: false, error: "Просмотр прошлой клинической истории требует отдельного разрешения пациента" });
   }
-  let ownerType = resolved.ownerType;
-  let ownerId = resolved.ownerId;
-  if (module === "support") {
-    if (!resolved.publicCode) return res.status(403).json({ ok: false, error: "Пациент не определён" });
-    const { data, error } = await getSupabase().from("sessions")
-      .select("anonymous_owner_id").eq("public_code", resolved.publicCode)
-      .eq("module", "support").limit(1).maybeSingle();
-    if (error || !data?.anonymous_owner_id) {
-      return res.status(404).json({ ok: false, error: "История пациента недоступна" });
-    }
-    ownerType = "anonymous_case";
-    ownerId = data.anonymous_owner_id;
-  }
+  const owner = await resolveClinicalPatientOwner({
+    resolved,
+    module,
+    supabase: getSupabase(),
+    pilotId: getPilotId(),
+  });
+  if (!owner.ok) return res.status(owner.status || 403).json({ ok: false, error: owner.error });
+  const { ownerType, ownerId } = owner;
   try {
     const timeline = await loadLongitudinalFromSources({
       supabase: getSupabase(), module, ownerType, ownerId, organizationId,
@@ -1075,17 +1171,25 @@ async function handleGetClientOverview(req, res) {
   }
   if (denyExpandedPatientData(res, resolved)) return;
 
-  const { publicCode, relationship, accessRole } = resolved;
+  const { relationship, accessRole } = resolved;
   const supabase = getSupabase();
+  const owner = await resolveClinicalPatientOwner({ resolved, module, supabase, pilotId: getPilotId() });
+  if (!owner.ok) return res.status(owner.status || 403).json({ ok: false, error: owner.error });
 
   // Resolve display name from assignment (no N+1 — single query)
   let display_name = "Клиент без имени";
-  const { data: assignmentLabel } = await supabase
+  let assignmentLabelQuery = supabase
     .from("patient_assignments")
     .select("patient_label")
-    .eq("public_code", publicCode)
     .eq("module", "support")
-    .eq("status", "active")
+    .eq("status", "active");
+  assignmentLabelQuery = resolved.identitySource === "canonical"
+    ? assignmentLabelQuery.eq("owner_type", owner.ownerType).eq("owner_id", owner.ownerId)
+    : assignmentLabelQuery.eq("public_code", resolved.publicCode);
+  assignmentLabelQuery = orgId === null
+    ? assignmentLabelQuery.is("organization_id", null)
+    : assignmentLabelQuery.eq("organization_id", orgId);
+  const { data: assignmentLabel } = await assignmentLabelQuery
     .order("created_at", { ascending: false })
     .limit(1)
     .maybeSingle();
@@ -1093,17 +1197,8 @@ async function handleGetClientOverview(req, res) {
     display_name = assignmentLabel.patient_label;
   }
 
-  // Find the anonymous_owner_id from the session with this public_code
-  const { data: ownerSession } = await supabase
-    .from("sessions")
-    .select("anonymous_owner_id")
-    .eq("public_code", publicCode)
-    .eq("module", "support")
-    .limit(1)
-    .maybeSingle();
-
   // Query ALL sessions for this owner (supports follow-up sessions with different public_codes)
-  const ownerId = ownerSession?.anonymous_owner_id;
+  const ownerId = owner.ownerId;
   const { data: sessions } = ownerId
     ? await supabase
         .from("sessions")
@@ -1188,22 +1283,10 @@ async function handleGetClientProfessionalAnalysis(req, res) {
   }
   if (denyExpandedPatientData(res, resolved)) return;
 
-  const { publicCode } = resolved;
   const supabase = getSupabase();
-
-  // Find owner from public_code
-  const { data: ownerSession } = await supabase
-    .from("sessions")
-    .select("anonymous_owner_id")
-    .eq("public_code", publicCode)
-    .eq("module", "support")
-    .limit(1)
-    .maybeSingle();
-
-  const ownerId = ownerSession?.anonymous_owner_id;
-  if (!ownerId) {
-    return res.status(200).json({ ok: true, latest_analysis: null, dynamics: { session_count: 0, points: [] }, voice_observations: [] });
-  }
+  const owner = await resolveClinicalPatientOwner({ resolved, module, supabase, pilotId: getPilotId() });
+  if (!owner.ok) return res.status(owner.status || 403).json({ ok: false, error: owner.error });
+  const ownerId = owner.ownerId;
 
   // Query sessions — professional fields only, voice observations via JSON path projection
   // Do NOT fetch full json_data; only extract the voiceObservations subtree.
@@ -1905,6 +1988,7 @@ function invitationAcceptStatus(code) {
     OWNER_MISMATCH: 403,
     EXPERT_UNAVAILABLE: 400,
     NO_MODULE_ENTITLEMENT: 400,
+    ORGANIZATION_MISMATCH: 403,
     ASSIGNMENT_CONFLICT: 409,
   }[code] || 400;
 }
@@ -2172,4 +2256,49 @@ export function validateSpecialistContext({ memberships, organizationId, module,
   }
 
   return { ok: true };
+}
+
+// Workspace aggregate validation intentionally lives next to the strict
+// per-module validation. Only list/calendar summary endpoints may use it;
+// card and clinical endpoints continue to call validateSpecialistContext and
+// therefore require one concrete module.
+export function validateSpecialistWorkspaceContext({ memberships, organizationId, module, allowedModules }) {
+  if (module === "all") {
+    if (!Array.isArray(allowedModules) || !allowedModules.includes("support") || !allowedModules.includes("body")) {
+      return { ok: false, error: "Нет доступа ко всем направлениям" };
+    }
+    const org = deploymentOrganizationId();
+    if (org && organizationId !== org) return { ok: false, error: "Нет доступа к указанной организации" };
+    if (organizationId === null || organizationId === undefined) return { ok: true };
+    return memberships.some((membership) => membership.organization_id === organizationId)
+      ? { ok: true }
+      : { ok: false, error: "Нет доступа к указанной организации" };
+  }
+  return validateSpecialistContext({ memberships, organizationId, module, allowedModules });
+}
+
+// Resolve every request through the current patient grant; pairing booking profiles
+// never grants access to another module's clinical history.
+export async function authorizeMedicalRecord(req, dependencies = {}) {
+  const authorizeSpecialistDependency = dependencies.authorizeSpecialist || authorizeSpecialist;
+  const resolveClientDependency = dependencies.resolveAuthorizedSpecialistClient || resolveAuthorizedSpecialistClient;
+  const getSupabaseDependency = dependencies.getSupabase || getSupabase;
+  const getPilotIdDependency = dependencies.getPilotId || getPilotId;
+  const resolveOwnerDependency = dependencies.resolveClinicalPatientOwner || resolveClinicalPatientOwner;
+  const medicationAuthorizationDependency = dependencies.hasVerifiedMedicationAuthorization || hasVerifiedMedicationAuthorization;
+  const auth=await authorizeSpecialistDependency(req);
+  if(auth.error)return {ok:false,status:auth.status||401,error:auth.error};
+  const {client_ref:clientRef,module,organization_id:organizationId=null}=req.body||{};
+  if(typeof clientRef!=="string"||!/^(assignment|access):[a-f0-9-]{36}$/i.test(clientRef)||!["support","body"].includes(module))return {ok:false,status:400,error:"Некорректная ссылка на пациента."};
+  const context=validateSpecialistContext({memberships:auth.memberships,organizationId,module,allowedModules:auth.expert.allowed_modules});
+  if(!context.ok)return {ok:false,error:context.error};
+  const resolved=await resolveClientDependency({expert:auth.expert,memberships:auth.memberships,clientRef,organizationId,module});
+  if(!resolved.ok)return resolved;
+  if(!canViewExpandedPatientData(resolved))return {ok:false,error:"Нет доступа к медицинской карте."};
+  const owner=await resolveOwnerDependency({resolved,module,supabase:getSupabaseDependency(),pilotId:getPilotIdDependency()});
+  if(!owner.ok)return owner;
+  const {ownerType,ownerId}=owner;
+  if(!ownerId||ownerType!==(module==="body"?"anonymous_profile":"anonymous_case"))return {ok:false,error:"Пациент не определён."};
+  return {ok:true,expertId:auth.expert.id,expertName:auth.expert.name,ownerType,ownerId,module,organizationId,relationship:resolved.relationship,
+    canPrescribe:await medicationAuthorizationDependency({expertId:auth.expert.id,organizationId})};
 }

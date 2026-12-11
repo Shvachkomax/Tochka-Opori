@@ -14,7 +14,7 @@ import {
 
 export default async function handler(req, res) {
   if (handleOptions(req, res)) return;
-  applyCors(req, res);
+  if (!applyCors(req, res)) return res.status(403).json({ ok: false, error: "Нет доступа." });
 
   if (!isMyPracticeServerEnabled(process.env)) {
     res.setHeader("Cache-Control", "no-store");
@@ -42,11 +42,18 @@ export default async function handler(req, res) {
       return handlePracticeServices(req, res, deps);
     case "listPracticeAvailability":
     case "savePracticeAvailability":
+    case "setPracticeAvailabilityStatus":
+    case "resetPracticeAvailabilityDefaults":
     case "deletePracticeAvailability":
       return handlePracticeAvailability(req, res, deps);
+    case "getPracticePatientCabinet":
+    case "unlinkPracticePatientProfiles":
+    case "revokePracticeSpecialist":
     case "getPracticeSlots":
     case "listPracticeDoctorServices":
     case "reservePracticeBooking":
+    case "payPracticeBookingCredits":
+    case "quotePracticeCancellation":
     case "confirmPracticeTestPayment":
     case "cancelPracticeBookingPublic":
     case "listPracticeBookingsPublic":
