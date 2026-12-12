@@ -1,7 +1,6 @@
 {
   "git": {
     "deploymentEnabled": {
-      "main": false,
       "release/a3-a5-production": false,
       "codex/sec-003-pepper-compat": false
     }
