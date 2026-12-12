@@ -109,23 +109,22 @@ export default function BodyServiceRequests({ onBack }) {
   const bodySession = getBodySession();
 
   return (
-    <div style={{ maxWidth: 780, margin: "32px auto 64px", padding: "0 16px", width: "100%", boxSizing: "border-box" }}>
+    <div className="guide-page requests-page" style={{ maxWidth: 780, margin: "32px auto 64px", padding: "0 16px", width: "100%", boxSizing: "border-box" }}>
       <button onClick={onBack} style={{ padding: "6px 14px", borderRadius: 8, border: "1px solid #d8cec1", background: "#fff", cursor: "pointer", fontSize: 13, color: "#5f574f", marginBottom: 16 }}>
         ← Назад в кабинет
       </button>
 
-      <div style={{ fontSize: 22, fontWeight: 700, color: "#2f2925", marginBottom: 8, fontFamily: "Georgia, serif" }}>
-        Связаться со специалистом
-      </div>
-      <div style={{ fontSize: 14, color: "#8a7e72", marginBottom: 20, lineHeight: 1.5 }}>
-        Это запрос человеку-специалисту, а не AI-ответ.
-      </div>
+      <header>
+        <span className="overview-kicker">Личный кабинет · Здоровье &amp; Стройность</span>
+        <h1>Обращения к специалисту</h1>
+        <p>Здесь можно задать вопрос специалисту, посмотреть статус обращения и прочитать ответ.</p>
+      </header>
 
       {/* List view */}
       {view === "list" && (
         <>
           <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: 10, marginBottom: 20 }}>
-            <button onClick={() => setView("new")} style={{ padding: "14px 20px", borderRadius: 14, border: 0, background: "#5f8b7a", color: "#fff", fontWeight: 700, fontSize: 15, cursor: "pointer", fontFamily: "inherit" }}>
+            <button className="guide-primary" onClick={() => setView("new")} style={{ padding: "14px 20px", borderRadius: 14, border: 0, background: "#5f8b7a", color: "#fff", fontWeight: 700, fontSize: 15, cursor: "pointer", fontFamily: "inherit" }}>
               Задать вопрос специалисту
             </button>
             <button onClick={() => setView("booking")} style={{ padding: "14px 20px", borderRadius: 14, border: "1px solid #7D9A89", background: "#fff", color: "#5f8b7a", fontWeight: 700, fontSize: 15, cursor: "pointer", fontFamily: "inherit" }}>
@@ -140,7 +139,7 @@ export default function BodyServiceRequests({ onBack }) {
           ) : (
             <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
               {requests.map(r => (
-                <div key={r.id} onClick={() => { setSelectedRequest(r); setView("detail"); }} style={{ padding: "12px 16px", borderRadius: 12, border: `1px solid ${r.status === "answered" ? "#c4d0c6" : "#e8e2d8"}`, background: r.status === "answered" ? "#f0f5f1" : "#faf6ef", cursor: "pointer" }}>
+                <button type="button" className="request-item" key={r.id} onClick={() => { setSelectedRequest(r); setView("detail"); }} style={{ padding: "12px 16px", borderRadius: 12, border: `1px solid ${r.status === "answered" ? "#c4d0c6" : "#e8e2d8"}`, background: r.status === "answered" ? "#f0f5f1" : "#faf6ef", cursor: "pointer" }}>
                   <div className="body-service-request-detail-head" style={{ marginBottom: 4 }}>
                     <div className="body-service-request-detail-title" style={{ fontSize: 14, fontWeight: 600, color: "#2f2925" }}>{r.title || r.request_type}</div>
                     <div className="body-service-request-badges">
@@ -154,7 +153,7 @@ export default function BodyServiceRequests({ onBack }) {
                     {new Date(r.created_at).toLocaleDateString("ru-RU", { day: "numeric", month: "short" })}
                     {r.price_credits != null ? ` · ${r.price_credits.toLocaleString("ru-RU")} кредитов` : " · Стоимость уточняется специалистом"}
                   </div>
-                </div>
+                </button>
               ))}
             </div>
           )}

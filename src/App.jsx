@@ -1,5 +1,16 @@
 import HealthLiveConversation from "./HealthLiveConversation.jsx";
 import InformationFlow from "./InformationFlow.jsx";
+import "./healthLanding.css";
+import StrawberryWelcome from "./components/StrawberryWelcome.jsx";
+import StrawberryConversation from "./components/StrawberryConversation.jsx";
+import StrawberryQuestions from "./components/StrawberryQuestions.jsx";
+import StrawberryReport from "./components/StrawberryReport.jsx";
+import StrawberryCabinet from "./components/StrawberryCabinet.jsx";
+import StrawberryDiary from "./components/StrawberryDiary.jsx";
+import StrawberryPractices from "./components/StrawberryPractices.jsx";
+import StrawberryHistory from "./components/StrawberryHistory.jsx";
+import StrawberrySpecialist from "./components/StrawberrySpecialist.jsx";
+import StrawberryAbout from "./components/StrawberryInformation.jsx";
 import React, { useRef, useState, useEffect, Component } from "react";
 import { createVoiceRecording, isUsableVoiceBlob } from "./lib/voiceRecording.js";
 import { appendVoiceText } from "./supportVoice.js";
@@ -65,6 +76,15 @@ export default function App() {
   const [result, setResult] = useState(null);
   const [phase, setPhase] = useState("input");
   const [supportScreen, setSupportScreen] = useState("landing");
+  const [strawberryEntryStep, setStrawberryEntryStep] = useState(() => {
+    if (typeof window !== "undefined" &&
+        new URLSearchParams(window.location.search).get("start") === "text" &&
+        ["/strawberry-support", "/strawberry-support/"].includes(window.location.pathname)) {
+      return "intake";
+    }
+    return "welcome";
+  });
+  const [strawberryAboutReturnStep, setStrawberryAboutReturnStep] = useState("welcome");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [activeTab, setActiveTab] = useState("user");
@@ -9911,8 +9931,389 @@ ${doctor.replace(/===DOCTOR_REPORT===/g, "").trim().split("\n").map(l => `<p>${l
     ["specialist_to_patient", "patient_to_specialist"].includes(inviteInfo.direction)
   );
 
+  // DESIGN-001: the accepted Support visual layer stays route-scoped until
+  // visual acceptance. All API calls and authenticated state remain owned by App.
+  const strawberryRoute = typeof window !== "undefined" &&
+    ["/strawberry-support", "/strawberry-support/"].includes(window.location.pathname);
+  const strawberryActive = strawberryRoute &&
+    !APP_BRAND.isSupportPilot && activeModule === "support" &&
+    supportScreen === "landing" && phase === "input" &&
+    !inviteChecking && !inviteToken && !inviteInfo?.valid;
+
+  function openStrawberryAbout() {
+    if (recording) stopRecording();
+    if (recordingQuestionIndex !== null) stopQuestionRecording();
+    setStrawberryAboutReturnStep(strawberryEntryStep);
+    setStrawberryEntryStep("about");
+  }
+
+  if (typeof window !== "undefined" &&
+      ["/strawberry-support/about-preview", "/strawberry-support/about-preview/"].includes(window.location.pathname)) {
+    return (
+      <StrawberryAbout
+        onBack={() => window.location.assign("/strawberry-support")}
+        onWrite={() => window.location.assign("/strawberry-support?start=text")}
+        onSpecialist={() => { window.location.href = "/specialist"; }}
+      />
+    );
+  }
+
+  if (strawberryRoute && !APP_BRAND.isSupportPilot && activeModule === "support" &&
+      strawberryEntryStep === "about" && !inviteChecking && !inviteToken && !inviteInfo?.valid) {
+    return (
+      <StrawberryAbout
+        onBack={() => setStrawberryEntryStep(strawberryAboutReturnStep)}
+        onWrite={() => {
+          goToSupportLanding();
+          setMode("text");
+          setStrawberryEntryStep("intake");
+        }}
+        onCrisis={() => {
+          setStrawberryEntryStep("legacy");
+          setCrisisOpen(true);
+        }}
+        onSpecialist={() => { window.location.href = "/specialist"; }}
+      />
+    );
+  }
+
+  if (strawberryActive && strawberryEntryStep === "welcome") {
+    return (
+      <StrawberryWelcome
+        onStartVoice={async () => {
+          setMode("text");
+          setStrawberryEntryStep("intake");
+          await startRecording();
+        }}
+        onWrite={() => {
+          setMode("text");
+          setStrawberryEntryStep("intake");
+        }}
+        onResume={() => {
+          const saved = getSupportSession();
+          if (saved.sessionId && saved.accessToken) {
+            loadSupportCabinet();
+          } else {
+            setStrawberryEntryStep("legacy");
+            setSessionModalOpen(true);
+          }
+        }}
+        onAbout={openStrawberryAbout}
+        onCrisis={() => {
+          setStrawberryEntryStep("legacy");
+          setCrisisOpen(true);
+        }}
+        onSpecialist={() => { window.location.href = "/specialist"; }}
+      />
+    );
+  }
+
+  if (strawberryActive && strawberryEntryStep === "intake") {
+    return (
+      <StrawberryConversation
+        text={text}
+        onChangeText={setText}
+        onSubmit={() => submitRound()}
+        loading={loading}
+        loadingMessage={loadingMessage}
+        error={error}
+        recording={recording}
+        recordingTime={recordingTime}
+        transcribing={transcribing}
+        voiceError={voiceError}
+        onStartRecording={startRecording}
+        onStopRecording={stopRecording}
+        onBack={() => {
+          if (recording) stopRecording();
+          setStrawberryEntryStep("welcome");
+        }}
+        onAbout={openStrawberryAbout}
+        onCrisis={() => {
+          if (recording) stopRecording();
+          setStrawberryEntryStep("legacy");
+          setCrisisOpen(true);
+        }}
+        onSpecialist={() => { window.location.href = "/specialist"; }}
+      />
+    );
+  }
+
+  const strawberryQuestionsActive = strawberryRoute && !APP_BRAND.isSupportPilot &&
+    activeModule === "support" && phase === "questions" && supportScreen === "questions" &&
+    strawberryEntryStep === "intake" && !inviteChecking && !inviteToken && !inviteInfo?.valid;
+
+  if (strawberryQuestionsActive) {
+    return (
+      <StrawberryQuestions
+        questions={questions}
+        answers={answers}
+        onAnswer={(index, answer) => setAnswers((previous) => ({ ...previous, [index]: answer }))}
+        dialogDepth={dialogDepth}
+        crisisMode={crisisMode}
+        onContinue={() => submitRound()}
+        loading={loading}
+        loadingMessage={loadingMessage}
+        error={error}
+        voiceError={voiceError}
+        recordingQuestionIndex={recordingQuestionIndex}
+        questionRecordingTime={questionRecordingTime}
+        questionTranscribingIndex={questionTranscribingIndex}
+        onStartRecording={startQuestionRecording}
+        onStopRecording={stopQuestionRecording}
+        onBack={() => {
+          if (crisisMode || recordingQuestionIndex !== null || questionTranscribingIndex !== null) return;
+          if (window.confirm("Начать разговор заново? Ответы на вопросы будут сброшены.")) {
+            handleReset();
+            setStrawberryEntryStep("welcome");
+          }
+        }}
+        onAbout={openStrawberryAbout}
+        onCrisis={() => {
+          if (recordingQuestionIndex !== null) stopQuestionRecording();
+          setStrawberryEntryStep("legacy");
+          setCrisisOpen(true);
+        }}
+        onSpecialist={() => { window.location.href = "/specialist"; }}
+      />
+    );
+  }
+
+  const strawberryReportActive = strawberryRoute &&
+    !APP_BRAND.isSupportPilot && activeModule === "support" &&
+    supportScreen === "report" && phase === "report" &&
+    Boolean(result) && reportSource === "generated" &&
+    strawberryEntryStep === "intake" &&
+    !inviteChecking && !inviteToken && !inviteInfo?.valid;
+
+  if (strawberryReportActive) {
+    return (
+      <StrawberryReport
+        patientReport={userPart}
+        continuationCode={continuationCode}
+        careRecommendation={careRecommendation}
+        crisisMode={crisisMode}
+        crisisBlock={crisisBlock}
+        isLoading={cabinetLoading}
+        onCopyCode={async (code) => {
+          try {
+            await navigator.clipboard.writeText(code);
+            return true;
+          } catch {
+            showToast("Не удалось скопировать код. Сохраните его вручную.", "error");
+            return false;
+          }
+        }}
+        onOpenFullReport={() => setStrawberryEntryStep("legacy")}
+        onOpenCabinet={loadSupportCabinet}
+        onAbout={openStrawberryAbout}
+        onCrisis={() => {
+          setStrawberryEntryStep("legacy");
+          setCrisisOpen(true);
+        }}
+        onSpecialist={() => { window.location.href = "/specialist"; }}
+      />
+    );
+  }
+
+  if (typeof window !== "undefined" &&
+      ["/strawberry-support/cabinet-preview", "/strawberry-support/cabinet-preview/"].includes(window.location.pathname)) {
+    return <StrawberryCabinet preview />;
+  }
+
+  if (typeof window !== "undefined" &&
+      ["/strawberry-support/diary-preview", "/strawberry-support/diary-preview/"].includes(window.location.pathname)) {
+    return <StrawberryDiary preview onBack={() => window.location.assign("/strawberry-support/cabinet-preview")} />;
+  }
+
+  if (typeof window !== "undefined" &&
+      ["/strawberry-support/practices-preview", "/strawberry-support/practices-preview/"].includes(window.location.pathname)) {
+    return <StrawberryPractices preview onBack={() => window.location.assign("/strawberry-support/cabinet-preview")} />;
+  }
+
+  if (typeof window !== "undefined" &&
+      ["/strawberry-support/history-preview", "/strawberry-support/history-preview/"].includes(window.location.pathname)) {
+    return <StrawberryHistory preview onBack={() => window.location.assign("/strawberry-support/cabinet-preview")} />;
+  }
+
+  if (typeof window !== "undefined" &&
+      ["/strawberry-support/specialist-preview", "/strawberry-support/specialist-preview/"].includes(window.location.pathname)) {
+    return <StrawberrySpecialist preview onBack={() => window.location.assign("/strawberry-support/cabinet-preview")} />;
+  }
+
+  const strawberryCabinetActive = strawberryRoute &&
+    !APP_BRAND.isSupportPilot && activeModule === "support" &&
+    phase === "cabinet" && supportScreen === "cabinet" &&
+    Boolean(supportCabinet) && strawberryEntryStep !== "legacy" &&
+    !inviteChecking && !inviteToken && !inviteInfo?.valid;
+
+  if (strawberryCabinetActive && strawberryEntryStep === "diary") {
+    return (
+      <StrawberryDiary
+        wellbeing={checkinWellbeing}
+        anxiety={checkinAnxiety}
+        comment={checkinComment}
+        today={checkinToday}
+        history={checkinHistory}
+        saving={checkinSaving}
+        onChangeWellbeing={setCheckinWellbeing}
+        onChangeAnxiety={setCheckinAnxiety}
+        onChangeComment={setCheckinComment}
+        onSave={saveSupportCheckin}
+        onBack={() => setStrawberryEntryStep("intake")}
+        onAbout={openStrawberryAbout}
+        onEmergency={() => {
+          setStrawberryEntryStep("legacy");
+          setCrisisOpen(true);
+        }}
+      />
+    );
+  }
+
+  if (strawberryCabinetActive && strawberryEntryStep === "practices") {
+    return (
+      <StrawberryPractices
+        practices={supportPractices}
+        urgent={Boolean(supportCabinet.latest_report?.crisisBlock?.emergencyRecommended ||
+          supportCabinet.latest_report?.crisisBlock?.status === "safety_check_in_progress" ||
+          supportCabinet.latest_report?.careRecommendation?.level === "urgent_help")}
+        onChangeStatus={updatePracticeStatus}
+        onRefresh={loadSupportPractices}
+        onBack={() => setStrawberryEntryStep("intake")}
+        onAbout={openStrawberryAbout}
+        onEmergency={() => {
+          setStrawberryEntryStep("legacy");
+          setCrisisOpen(true);
+        }}
+      />
+    );
+  }
+
+  if (strawberryCabinetActive && strawberryEntryStep === "history") {
+    return (
+      <StrawberryHistory
+        sessions={supportCabinet.sessions}
+        emergency={Boolean(
+          supportCabinet.latest_report?.crisisBlock?.emergencyRecommended ||
+          supportCabinet.latest_report?.crisisBlock?.status === "safety_check_in_progress" ||
+          supportCabinet.latest_report?.careRecommendation?.level === "urgent_help"
+        )}
+        loading={supportSessionLoading || loading}
+        onBack={() => setStrawberryEntryStep("intake")}
+        onOpenSession={(id) => {
+          setStrawberryEntryStep("legacy");
+          openSupportSessionView(id);
+        }}
+        onOpenReport={(id) => {
+          setStrawberryEntryStep("legacy");
+          openSupportReport(id);
+        }}
+        onAbout={openStrawberryAbout}
+        onEmergency={() => {
+          setStrawberryEntryStep("legacy");
+          setCrisisOpen(true);
+        }}
+      />
+    );
+  }
+
+  if (strawberryCabinetActive && strawberryEntryStep === "specialist") {
+    return (
+      <StrawberrySpecialist
+        specialist={supportCabinet.specialist}
+        requests={supportCabinet.service_requests}
+        request={supportNewRequest}
+        sending={supportRequestSubmitting}
+        onChangeRequest={setSupportNewRequest}
+        onSubmit={submitSupportServiceRequest}
+        onCancelRequest={cancelSupportServiceRequest}
+        matching={matchRequestSending}
+        emergency={Boolean(
+          supportCabinet.latest_report?.crisisBlock?.emergencyRecommended ||
+          supportCabinet.latest_report?.crisisBlock?.status === "safety_check_in_progress" ||
+          supportCabinet.latest_report?.careRecommendation?.level === "urgent_help"
+        )}
+        onBack={() => setStrawberryEntryStep("intake")}
+        onInviteSpecialist={() => {
+          setStrawberryEntryStep("legacy");
+          setPatientInviteCreated(null);
+          setPatientInviteModalOpen(true);
+        }}
+        onFindSpecialist={() => {
+          setStrawberryEntryStep("legacy");
+          createMatchRequest();
+        }}
+        onAbout={openStrawberryAbout}
+        onEmergency={() => {
+          setStrawberryEntryStep("legacy");
+          setCrisisOpen(true);
+        }}
+      />
+    );
+  }
+
+  if (strawberryCabinetActive) {
+    return (
+      <StrawberryCabinet
+        displayName={supportDisplayName}
+        sessions={supportCabinet.sessions}
+        wallet={supportCabinet.wallet}
+        quickChatInput={quickChatInput}
+        onChatChange={setQuickChatInput}
+        onChatSend={() => {
+          setStrawberryEntryStep("legacy");
+          sendQuickChatMessage();
+        }}
+        chatBusy={quickChatLoading}
+        onFollowUp={() => {
+          setStrawberryEntryStep("legacy");
+          startSupportFollowUp();
+        }}
+        onOpenReport={(id) => {
+          setStrawberryEntryStep("legacy");
+          openSupportReport(id);
+        }}
+        onOpenHistory={() => setStrawberryEntryStep("history")}
+        onDiary={() => {
+          setStrawberryEntryStep("diary");
+          loadSupportCheckins();
+        }}
+        onPractices={() => {
+          setStrawberryEntryStep("practices");
+          loadSupportPractices();
+        }}
+        onSpecialistRequest={() => setStrawberryEntryStep("specialist")}
+        onFullCabinet={() => setStrawberryEntryStep("legacy")}
+        onExit={() => {
+          goToSupportLanding();
+          setStrawberryEntryStep("welcome");
+        }}
+        onAbout={openStrawberryAbout}
+        onEmergency={() => {
+          setStrawberryEntryStep("legacy");
+          setCrisisOpen(true);
+        }}
+        crisisBlock={supportCabinet.latest_report?.crisisBlock}
+        careRecommendation={supportCabinet.latest_report?.careRecommendation}
+      />
+    );
+  }
+
+  const healthLanding = isDedicatedSubdomain && activeModule === "body" && bodyScreen === "landing" && phase === "input";
+  const healthIntake = isDedicatedSubdomain && activeModule === "body" && bodyScreen === "intake";
+  const healthResult = isDedicatedSubdomain && activeModule === "body" && bodyScreen === "result" && Boolean(bodyIntakeResult);
+  const healthOverview = isDedicatedSubdomain && activeModule === "body" && bodyScreen === "cabinet";
+  const healthGuide = isDedicatedSubdomain && activeModule === "body" && ["onboarding", "health_context", "service_requests"].includes(bodyScreen);
+  const healthDiary = isDedicatedSubdomain && activeModule === "body" && ["diary_edit", "diary_view", "diary_result"].includes(bodyScreen);
+  const healthPageClass = healthOverview ? "app-page health-landing health-overview"
+    : healthGuide ? "app-page health-landing health-guide"
+      : healthDiary ? "app-page health-landing health-diary"
+        : healthResult ? "app-page health-landing health-result"
+          : healthIntake ? "app-page health-landing health-intake"
+            : healthLanding ? "app-page health-landing"
+              : "app-page";
+
   return (
-    <div style={s.page} className="app-page">
+    <div style={s.page} className={healthPageClass}>
       <style>{`
   * {
     box-sizing: border-box;
@@ -10048,6 +10449,12 @@ ${doctor.replace(/===DOCTOR_REPORT===/g, "").trim().split("\n").map(l => `<p>${l
                 </div>
               )}
             </a>
+          ) : (healthLanding || healthIntake || healthResult || healthDiary || healthGuide || healthOverview) ? (
+            <img
+              className="health-wordmark"
+              src="/health-design/brand.webp"
+              alt="Земляничные поляны. Здоровье & Стройность"
+            />
           ) : (
             <div
               style={{ display: "flex", alignItems: "center", gap: 12, cursor: activeModule === "support" && supportScreen !== "landing" ? "pointer" : "default" }}
@@ -10067,7 +10474,8 @@ ${doctor.replace(/===DOCTOR_REPORT===/g, "").trim().split("\n").map(l => `<p>${l
             </div>
           )}
           <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
-            {((activeModule === "support" && supportScreen === "landing") || (activeModule === "body" && bodyScreen === "landing")) && (
+            {((activeModule === "support" && supportScreen === "landing") ||
+              (activeModule === "body" && bodyScreen === "landing") || healthIntake || healthResult) && (
               <button
                 style={{ ...s.secondary, fontSize: 13, padding: "10px 16px" }}
                 onClick={() => setAboutProjectOpen(true)}
@@ -10202,7 +10610,13 @@ ${doctor.replace(/===DOCTOR_REPORT===/g, "").trim().split("\n").map(l => `<p>${l
           const fullWidthMax = isSupportCabinet ? 1180 : (bodyMaxWidth || 1120);
           return (
         <main style={isFullWidth ? { maxWidth: fullWidthMax, margin: "0 auto", padding: "0 16px", width: "100%", boxSizing: "border-box" } : s.grid} className={isFullWidth ? "" : "app-grid"}>
-          {!isFullWidth && (
+          {(healthIntake || healthResult) && (
+            <section className="health-intake-intro">
+              <h1 style={s.h1} className="app-hero-title">{healthResult ? "Ваш первый шаг к переменам" : "Начнём с вас"}</h1>
+              <p style={s.p} className="app-hero-text">{healthResult ? "Посмотрим на ваши привычки и выберем, с чего начать." : "Расскажите о своих целях и привычках. Это поможет подготовить первый план."}</p>
+            </section>
+          )}
+          {!isFullWidth && !healthIntake && !healthResult && (
           <section>
             <h1 style={s.h1} className="app-hero-title">
               {activeModule === "body" ? "Разберёмся с питанием, движением и режимом" : "Найдём точку опоры"}
@@ -10267,7 +10681,7 @@ ${doctor.replace(/===DOCTOR_REPORT===/g, "").trim().split("\n").map(l => `<p>${l
             )}
 
             {activeModule === "body" && bodyScreen === "landing" && (
-              <div style={{ marginTop: 16, padding: 16, borderRadius: 14, background: "#f6f0e7", border: "1px solid #d8cec1" }}>
+              <div className="health-code" style={{ marginTop: 16, padding: 16, borderRadius: 14, background: "#f6f0e7", border: "1px solid #d8cec1" }}>
                 <div style={{ fontWeight: 700, fontSize: 14, color: "#2f2925", marginBottom: 8 }}>
                   Уже есть код продолжения?
                 </div>
@@ -10303,7 +10717,7 @@ ${doctor.replace(/===DOCTOR_REPORT===/g, "").trim().split("\n").map(l => `<p>${l
               </div>
             )}
 
-            {phase === "input" && showModuleSwitcher && (
+            {phase === "input" && showModuleSwitcher && !healthLanding && (
             <div style={{ ...s.row, marginTop: 8, gap: 6 }} className="app-actions">
               <button
                 style={activeModule === "support" ? s.primary : s.secondary}
@@ -10349,13 +10763,20 @@ ${doctor.replace(/===DOCTOR_REPORT===/g, "").trim().split("\n").map(l => `<p>${l
           {/* Body intake result — step-by-step flow */}
           {activeModule === "body" && bodyScreen === "result" && bodyIntakeResult && (
             <section style={s.card} className="app-card">
+              {healthResult && (
+                <ol className="result-steps" aria-label="Этапы результата">
+                  {["Разбор", "Код доступа", "План на 3 дня", "Дневник"].map((label, index) => (
+                    <li key={label} aria-current={index === bodyIntakeStep ? "step" : undefined}>
+                      <span>{index + 1}</span>{label}
+                    </li>
+                  ))}
+                </ol>
+              )}
 
               {/* Step 1: Summary */}
               {bodyIntakeStep === 0 && (
                 <>
-                  <div style={{ fontSize: 22, fontWeight: 700, fontFamily: "Georgia, \"PT Serif\", serif", marginBottom: 16, color: "#2f2925" }}>
-                    Ваш первый разбор
-                  </div>
+                  <h2 className="result-title">Ваш первый разбор</h2>
 
                   <div style={{ fontSize: 16, lineHeight: 1.7, whiteSpace: "pre-wrap", color: "#2f2925" }}>
                     {bodyIntakeResult.user_report}
@@ -10391,9 +10812,7 @@ ${doctor.replace(/===DOCTOR_REPORT===/g, "").trim().split("\n").map(l => `<p>${l
               {/* Step 2: Continuation code */}
               {bodyIntakeStep === 1 && (
                 <>
-                  <div style={{ fontSize: 22, fontWeight: 700, fontFamily: "Georgia, \"PT Serif\", serif", marginBottom: 16, color: "#2f2925" }}>
-                    Ваш код продолжения
-                  </div>
+                  <h2 className="result-title">Ваш код продолжения</h2>
                   <div style={{ color: "#665c52", fontSize: 14, marginBottom: 16, lineHeight: 1.6 }}>
                     Сохраните этот код. Он открывает ваш профиль, план и дневник на любом устройстве.
                   </div>
@@ -10441,9 +10860,7 @@ ${doctor.replace(/===DOCTOR_REPORT===/g, "").trim().split("\n").map(l => `<p>${l
               {/* Step 3: 3-day plan */}
               {bodyIntakeStep === 2 && bodyIntakeResult.body_plan?.days && (
                 <>
-                  <div style={{ fontSize: 22, fontWeight: 700, fontFamily: "Georgia, \"PT Serif\", serif", marginBottom: 4, color: "#2f2925" }}>
-                    План на 3 дня
-                  </div>
+                  <h2 className="result-title">План на 3 дня</h2>
                   <div style={{ color: "#665c52", fontSize: 14, marginBottom: 20, fontStyle: "italic" }}>
                     {bodyIntakeResult.body_plan.focus}
                   </div>
@@ -10499,9 +10916,7 @@ ${doctor.replace(/===DOCTOR_REPORT===/g, "").trim().split("\n").map(l => `<p>${l
               {bodyIntakeStep === 3 && (
                 <>
                   <div style={{ textAlign: "center", padding: "20px 0" }}>
-                    <div style={{ fontSize: 22, fontWeight: 700, fontFamily: "Georgia, \"PT Serif\", serif", marginBottom: 12, color: "#2f2925" }}>
-                      Готовы продолжить?
-                    </div>
+                    <h2 className="result-title">Готовы продолжить?</h2>
                     <div style={{ color: "#665c52", fontSize: 15, lineHeight: 1.6, marginBottom: 28 }}>
                       В личном кабинете можно вести дневник, смотреть историю и управлять доступом.
                     </div>

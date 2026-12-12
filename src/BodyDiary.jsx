@@ -593,17 +593,20 @@ export default function BodyDiary({ sessionId, dayData, onComplete, onCancel }) 
 
   function chip(label, value, current, setter) {
     return (
-      <div
+      <button
+        key={value}
+        type="button"
+        aria-pressed={current === value}
         onClick={() => setter(current === value ? "" : value)}
         style={current === value ? s.chipActive : s.chip}
       >
         {label}
-      </div>
+      </button>
     );
   }
 
   return (
-    <form data-body-diary onSubmit={handleSubmit} style={s.form}>
+    <form className="health-diary-form" data-body-diary onSubmit={handleSubmit} style={s.form}>
       <style>{`
         form[data-body-diary] input:focus,
         form[data-body-diary] select:focus,
@@ -631,13 +634,13 @@ export default function BodyDiary({ sessionId, dayData, onComplete, onCancel }) 
         </div>
       )}
 
-      <h2 style={s.heading}>Дневник дня</h2>
-      <p style={s.subheading}>Отметьте, как прошёл день. Не нужно идеально — нам важна честная картина.</p>
+      <h1 className="diary-date" style={s.heading}>Дневник здоровья</h1>
+      <p style={s.subheading}>Запишите то, что важно сегодня.</p>
 
       <PatientMedicationOrders module="health" mode="schedule" scheduledDate={logDate} sessionId={sessionId} />
 
       {/* Date + body measurements */}
-      <div style={s.section}>
+      <div className="diary-group" style={s.section}>
         <div style={s.sectionTitle}>Дата и измерения</div>
         <div style={s.row2}>
           <div style={s.field}>
@@ -656,7 +659,7 @@ export default function BodyDiary({ sessionId, dayData, onComplete, onCancel }) 
       </div>
 
       {/* Activity */}
-      <div style={s.section}>
+      <div className="diary-group" style={s.section}>
         <div style={s.sectionTitle}>Активность</div>
         <div style={s.field}>
           <label style={s.label}>Шаги</label>
@@ -669,7 +672,7 @@ export default function BodyDiary({ sessionId, dayData, onComplete, onCancel }) 
       </div>
 
       {/* Workout */}
-      <div style={s.section}>
+      <div className="diary-group" style={s.section}>
         <div style={s.sectionTitle}>Тренировка</div>
         <div role="radiogroup" aria-label="Тренировка" style={{ display: "flex", gap: 0, marginBottom: workoutDone ? 16 : 0, borderRadius: 12, overflow: "hidden", border: "1px solid #d8cec1" }}>
           <button
@@ -790,7 +793,7 @@ export default function BodyDiary({ sessionId, dayData, onComplete, onCancel }) 
       </div>
 
       {/* Nutrition */}
-      <div style={s.section}>
+      <div className="diary-group" style={s.section}>
         <div style={s.sectionTitle}>Питание</div>
         <div style={{ fontSize: 13, color: "#8d8378", marginBottom: 14, lineHeight: 1.5 }}>
           Если калории не считали — ничего страшного. Просто кратко опишите еду.
@@ -867,7 +870,7 @@ export default function BodyDiary({ sessionId, dayData, onComplete, onCancel }) 
       </div>
 
       {/* Overeating / cravings */}
-      <div style={s.section}>
+      <div className="diary-group" style={s.section}>
         <div style={s.sectionTitle}>Переедание и тяга</div>
         <div style={{ marginBottom: 14 }}>
           <label style={s.label}>Было ли переедание?</label>
@@ -884,7 +887,7 @@ export default function BodyDiary({ sessionId, dayData, onComplete, onCancel }) 
       </div>
 
       {/* Water + Sleep */}
-      <div style={s.section}>
+      <div className="diary-group" style={s.section}>
         <div style={s.sectionTitle}>Сон и вода</div>
         <div style={s.row2}>
           <div style={s.field}>
@@ -939,7 +942,7 @@ export default function BodyDiary({ sessionId, dayData, onComplete, onCancel }) 
       </div>
 
       {/* Energy + Mood */}
-      <div style={s.section}>
+      <div className="diary-group" style={s.section}>
         <div style={s.sectionTitle}>Самочувствие</div>
         <div style={s.row2}>
           <div style={s.field}>
@@ -954,7 +957,7 @@ export default function BodyDiary({ sessionId, dayData, onComplete, onCancel }) 
       </div>
 
       {/* Day comment + Voice */}
-      <div style={s.section}>
+      <div className="diary-group" style={s.section}>
         <div style={s.sectionTitle}>Комментарий дня</div>
         <div style={s.field}>
           <textarea style={s.textarea} placeholder="Коротко опишите день: что получилось, что помешало, где было сложнее всего..." value={dayText} onChange={e => setDayText(e.target.value)} />
@@ -976,7 +979,7 @@ export default function BodyDiary({ sessionId, dayData, onComplete, onCancel }) 
       </div>
 
       {/* Photos */}
-      <div style={s.section}>
+      <div className="diary-group" style={s.section}>
         <div style={s.sectionTitle}>Фото тарелок</div>
         <div style={{ fontSize: 13, color: "#8d8378", marginBottom: 14, lineHeight: 1.5 }}>
           Сфотографируйте тарелку, чтобы увидеть примерный состав блюда. Это не точный расчёт калорий.

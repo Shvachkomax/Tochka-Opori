@@ -110,15 +110,16 @@ export default function BodyHealthContext({ onCancel, onComplete }) {
   const hasAnything = conditions.length > 0 || medications.length > 0 || supplements.length > 0 || labNotes.has_recent_labs;
 
   return (
-    <div style={s.page}>
-      <div style={s.title}>Здоровье, анализы и препараты</div>
+    <div className="guide-page context-form" style={s.page}>
+      <span className="overview-kicker">Личный кабинет · Здоровье &amp; Стройность</span>
+      <h1>Сведения о здоровье</h1>
       <div style={s.subtitle}>
         Этот раздел помогает специалисту учитывать ваш контекст. Сервис не назначает и не отменяет лекарства, БАДы или лечение.
       </div>
 
       {/* Conditions */}
-      <div style={s.section}>
-        <div style={s.sectionTitle}>Что важно знать о здоровье</div>
+      <div className="guide-card" style={s.section}>
+        <h2>Что важно знать о здоровье</h2>
         <div style={s.note}>Есть ли состояния или диагнозы, которые важно учитывать?</div>
         {conditions.map((c, i) => (
           <div key={i} style={{ display: "flex", gap: 8, marginBottom: 8, alignItems: "flex-start" }}>
@@ -135,8 +136,8 @@ export default function BodyHealthContext({ onCancel, onComplete }) {
       <PatientMedicationOrders module="health" />
 
       {(medications.length > 0 || supplements.length > 0) && (
-        <div style={{ ...s.section, background: "#f5f1ea" }}>
-          <div style={s.sectionTitle}>Ранее сохранённые сведения</div>
+        <div className="guide-card" style={{ ...s.section, background: "#f5f1ea" }}>
+          <h2>Ранее сохранённые сведения</h2>
           <div style={s.note}>Это старый свободный список без расписания. Он сохранён как был и не считается подтверждённым назначением. Актуальные сведения можно внести в раздел «Лекарства и БАДы» выше.</div>
           {medications.map((item, index) => <div key={`med-${index}`} style={{ fontSize: 13, color: "#5f574f", marginBottom: 6 }}>{item.name || "Препарат"}{item.dosage ? ` · ${item.dosage}` : ""}{item.frequency ? ` · ${item.frequency}` : ""}</div>)}
           {supplements.map((item, index) => <div key={`supp-${index}`} style={{ fontSize: 13, color: "#5f574f", marginBottom: 6 }}>{item.name || "БАД"}{item.dosage ? ` · ${item.dosage}` : ""}{item.frequency ? ` · ${item.frequency}` : ""}</div>)}
@@ -144,8 +145,8 @@ export default function BodyHealthContext({ onCancel, onComplete }) {
       )}
 
       {/* Labs */}
-      <div style={s.section}>
-        <div style={s.sectionTitle}>Анализы и выписки</div>
+      <div className="guide-card" style={s.section}>
+        <h2>Анализы и выписки</h2>
         <div style={s.note}>Пока можно описать анализы словами. Загрузку файлов добавим позже.</div>
         <div style={s.field}>
           <label style={s.label}>Есть ли свежие анализы?</label>
@@ -185,7 +186,7 @@ export default function BodyHealthContext({ onCancel, onComplete }) {
 
       {/* Consent */}
       {hasAnything && (
-        <div style={{ ...s.section, background: "#fdf6ee", border: "1px solid #e8d5b8" }}>
+        <div className="guide-card" style={{ ...s.section, background: "#fdf6ee", border: "1px solid #e8d5b8" }}>
           <label style={{ display: "flex", alignItems: "flex-start", gap: 10, cursor: "pointer" }}>
             <input type="checkbox" checked={consent} onChange={e => setConsent(e.target.checked)} style={{ marginTop: 3 }} />
             <span style={{ fontSize: 13, color: "#5f574f", lineHeight: 1.5 }}>
@@ -198,8 +199,8 @@ export default function BodyHealthContext({ onCancel, onComplete }) {
       {error && <div style={{ color: "#b5473f", fontSize: 14, marginBottom: 12 }}>{error}</div>}
 
       {/* Actions */}
-      <div style={{ display: "flex", gap: 12 }}>
-        <button onClick={handleSave} disabled={saving} style={{ ...s.button, flex: 1, opacity: saving ? 0.6 : 1, cursor: saving ? "not-allowed" : "pointer" }}>
+      <div className="context-actions">
+        <button className="guide-primary" onClick={handleSave} disabled={saving} style={{ ...s.button, flex: 1, opacity: saving ? 0.6 : 1, cursor: saving ? "not-allowed" : "pointer" }}>
           {saving ? "Сохранение..." : "Сохранить"}
         </button>
         <button onClick={onCancel} disabled={saving} style={{ padding: "12px 20px", borderRadius: 16, border: "1px solid #d8cec1", background: "#ede7dc", color: "#2f2925", fontWeight: 600, fontSize: 14, cursor: "pointer" }}>

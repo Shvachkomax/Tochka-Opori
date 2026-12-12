@@ -1,1 +1,118 @@
-.medical-record{margin:20px 0;padding:24px;border:1px solid #e1d6c9;border-radius:16px;background:#fffefb;color:#294338}.medical-record h3{margin-top:0}.medical-record label{display:block;margin:12px 0;font-size:14px}.medical-record input,.medical-record textarea,.medical-record select{display:block;box-sizing:border-box;width:100%;padding:10px;border:1px solid #ccc;border-radius:8px;font:inherit;background:white;color:#253b31}.medical-record textarea{resize:vertical}.medical-record button{margin:5px 8px 5px 0;padding:10px 14px;border:1px solid #7a9485;border-radius:8px;background:#f6f0e7;color:#294338;cursor:pointer}.medical-record button:disabled{opacity:.5;cursor:default}.medical-record article,.medical-record form{margin-top:20px;border-top:1px solid #e1d6c9;padding-top:16px}.medical-record fieldset,.mr-med,.mr-version{border:1px solid #e1d6c9;border-radius:8px;padding:14px;margin:12px 0}.medical-record p{line-height:1.5;overflow-wrap:anywhere}.medical-record .mr-error{color:#a33324}.medical-record summary{cursor:pointer;margin-top:10px}@media(max-width:600px){.medical-record{padding:14px}.medical-record button{width:100%}}
+.medical-record {
+  margin: 20px 0;
+  padding: clamp(18px, 3vw, 30px);
+  border: 1px solid #dfe1d5;
+  border-radius: 20px;
+  background: rgba(255, 254, 249, .96);
+  box-shadow: 0 7px 24px rgba(56, 67, 41, .05);
+  color: #294338;
+}
+
+.medical-record h3 {
+  margin: 0 0 10px;
+  color: #19392c;
+  font: 500 clamp(28px, 3vw, 42px)/1.12 Georgia, serif;
+}
+
+.medical-record h4 {
+  color: #244333;
+  font: 600 20px/1.25 Georgia, serif;
+}
+
+.medical-record label {
+  display: block;
+  margin: 14px 0;
+  color: #405c4b;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.medical-record input,
+.medical-record textarea,
+.medical-record select {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 44px;
+  margin-top: 6px;
+  padding: 10px 12px;
+  border: 1px solid #c9d3c6;
+  border-radius: 10px;
+  background: #fff;
+  color: #253b31;
+  font: inherit;
+}
+
+.medical-record textarea {
+  resize: vertical;
+}
+
+.medical-record button {
+  margin: 5px 8px 5px 0;
+  padding: 10px 14px;
+  border: 1px solid #82947b;
+  border-radius: 10px;
+  background: #f3f5ed;
+  color: #294338;
+  cursor: pointer;
+  font-weight: 600;
+}
+
+.medical-record button:hover:not(:disabled) {
+  background: #e8eee3;
+}
+
+.medical-record button:focus-visible,
+.medical-record :is(input, textarea, select):focus-visible {
+  outline: 2px solid #82947b;
+  outline-offset: 2px;
+}
+
+.medical-record button:disabled {
+  cursor: default;
+  opacity: .5;
+}
+
+.medical-record article,
+.medical-record form {
+  margin-top: 22px;
+  padding-top: 18px;
+  border-top: 1px solid #dfe1d5;
+}
+
+.medical-record fieldset,
+.mr-med,
+.mr-version {
+  margin: 12px 0;
+  padding: 14px;
+  border: 1px solid #dfe1d5;
+  border-radius: 12px;
+  background: #fffef9;
+}
+
+.medical-record p {
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+
+.medical-record .mr-error {
+  color: #a33324;
+}
+
+.medical-record summary {
+  margin-top: 10px;
+  cursor: pointer;
+  color: #405c4b;
+  font-weight: 600;
+}
+
+@media (max-width: 600px) {
+  .medical-record {
+    padding: 16px 14px;
+  }
+
+  .medical-record button {
+    width: 100%;
+    margin-right: 0;
+  }
+}

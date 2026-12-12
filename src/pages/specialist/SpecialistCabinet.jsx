@@ -17,22 +17,22 @@ import "./SpecialistCabinet.css";
 // ── Styles ────────────────────────────────────────────────
 
 const S = {
-  page: { minHeight: "100dvh", background: "#F6F0E7", color: "#2E2A25", fontFamily: "Inter, system-ui, sans-serif" },
-  card: { background: "#fff", border: "1px solid rgba(46,42,37,.1)", borderRadius: 20, padding: 28, marginBottom: 20 },
-  input: { width: "100%", border: "1px solid rgba(46,42,37,.15)", borderRadius: 12, background: "#fff", color: "#2E2A25", padding: "12px 14px", fontSize: 14, outline: "none" },
+  page: { minHeight: "100dvh", background: "#FAF9F3", color: "#26382D", fontFamily: "Inter, system-ui, sans-serif" },
+  card: { background: "rgba(255,254,249,.94)", border: "1px solid #E0DFD1", borderRadius: 20, padding: 28, marginBottom: 20 },
+  input: { width: "100%", border: "1px solid #C9D3C6", borderRadius: 12, background: "#fff", color: "#26382D", padding: "12px 14px", fontSize: 14, outline: "none" },
   btn: { width: "100%", border: 0, borderRadius: 14, padding: "14px", fontWeight: 800, fontSize: 15, cursor: "pointer", color: "#fff" },
   btnDisabled: { background: "#ccc", cursor: "default" },
-  btnPrimary: { background: "#B85C4A" },
-  btnSecondary: { width: "auto", border: "1px solid rgba(46,42,37,.15)", borderRadius: 10, background: "transparent", color: "#7A7268", padding: "8px 16px", fontSize: 13, cursor: "pointer" },
-  label: { fontSize: 13, color: "#7A7268", marginBottom: 6, display: "block" },
-  small: { fontSize: 12, color: "#7A7268", lineHeight: 1.5 },
-  radio: { display: "flex", alignItems: "center", gap: 10, minWidth: 0, padding: "10px 14px", border: "1px solid rgba(46,42,37,.12)", borderRadius: 12, cursor: "pointer", fontSize: 14, marginBottom: 8, overflowWrap: "anywhere" },
-  radioActive: { border: "2px solid #B85C4A", background: "rgba(184,92,74,.04)" },
+  btnPrimary: { background: "#204634" },
+  btnSecondary: { width: "auto", border: "1px solid #C9D3C6", borderRadius: 10, background: "rgba(255,255,255,.78)", color: "#536354", padding: "8px 16px", fontSize: 13, cursor: "pointer" },
+  label: { fontSize: 13, color: "#607062", marginBottom: 6, display: "block" },
+  small: { fontSize: 12, color: "#6F7C70", lineHeight: 1.5 },
+  radio: { display: "flex", alignItems: "center", gap: 10, minWidth: 0, padding: "10px 14px", border: "1px solid #D9DED3", borderRadius: 12, cursor: "pointer", fontSize: 14, marginBottom: 8, overflowWrap: "anywhere" },
+  radioActive: { border: "2px solid #82947B", background: "#EEF2E8" },
   moduleRow: { display: "grid", gridTemplateColumns: "repeat(3, minmax(0, 1fr))", gap: 10, minWidth: 0, marginBottom: 20 },
-  moduleBtn: { minWidth: 0, border: "1px solid rgba(46,42,37,.12)", borderRadius: 12, padding: "12px 14px", background: "#fff", cursor: "pointer", fontSize: 14, lineHeight: 1.3, textAlign: "center", overflowWrap: "anywhere" },
-  moduleBtnActive: { border: "2px solid #B85C4A", background: "rgba(184,92,74,.04)", fontWeight: 700 },
-  divider: { borderTop: "1px solid rgba(46,42,37,.08)", margin: "20px 0" },
-  actionBtn: { padding: "5px 12px", borderRadius: 8, border: "1px solid rgba(46,42,37,.15)", background: "#fff", color: "#2E2A25", cursor: "pointer", fontSize: 12, fontWeight: 600 },
+  moduleBtn: { minWidth: 0, border: "1px solid #D9DED3", borderRadius: 12, padding: "12px 14px", background: "#fff", cursor: "pointer", fontSize: 14, lineHeight: 1.3, textAlign: "center", overflowWrap: "anywhere" },
+  moduleBtnActive: { border: "2px solid #82947B", background: "#EEF2E8", fontWeight: 700 },
+  divider: { borderTop: "1px solid #E0E3DA", margin: "20px 0" },
+  actionBtn: { padding: "5px 12px", borderRadius: 8, border: "1px solid #C9D3C6", background: "#fff", color: "#26382D", cursor: "pointer", fontSize: 12, fontWeight: 600 },
 };
 
 const SERVICE_ACTION_COPY = {
@@ -61,7 +61,15 @@ const SERVICE_FORMAT_LABELS = {
 
 function SpecialistBrand() {
   if (!APP_BRAND.isSupportPilot) {
-    return <img src="/logo-tochka-opory-header.png" alt="Точка опоры" style={{ height: 72, display: "block" }} />;
+    return (
+      <a className="specialist-strawberry-brand" href="/strawberry-support" aria-label="Земляничные поляны — на главную Support">
+        <img className="specialist-strawberry-brand__mark" src="/strawberry-support-mark-v2.webp" alt="" />
+        <span className="specialist-strawberry-brand__type">
+          <img src="/strawberry-support-wordmark-v3.webp" alt="Земляничные поляны" />
+          <span>КАБИНЕТ СПЕЦИАЛИСТА</span>
+        </span>
+      </a>
+    );
   }
 
   return (

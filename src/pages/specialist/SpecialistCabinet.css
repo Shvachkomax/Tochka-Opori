@@ -1,4 +1,7 @@
 .specialist-page {
+  --strawberry-ink: #26382d;
+  --strawberry-leaf: #82947b;
+  --strawberry-deep: #204634;
   width: 100%;
   max-width: 100%;
   min-width: 0;
@@ -7,6 +10,89 @@
   padding: 32px;
   overflow-x: hidden;
   overflow-x: clip;
+  background-color: #faf9f3 !important;
+  background-image:
+    linear-gradient(90deg, rgba(250, 249, 243, .98) 0%, rgba(250, 249, 243, .9) 54%, rgba(250, 249, 243, .56) 100%),
+    url("/strawberry-support-shadow-v3.webp") !important;
+  background-repeat: no-repeat !important;
+  background-position: center, right top !important;
+  background-size: 100% 100%, min(720px, 55vw) auto !important;
+  color: var(--strawberry-ink) !important;
+}
+
+.specialist-strawberry-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  color: inherit;
+  text-decoration: none;
+}
+
+.specialist-strawberry-brand__mark {
+  width: 54px;
+  height: 58px;
+  flex: 0 0 auto;
+  object-fit: contain;
+}
+
+.specialist-strawberry-brand__type {
+  display: flex;
+  width: clamp(190px, 22vw, 292px);
+  min-width: 0;
+  flex-direction: column;
+  align-items: center;
+}
+
+.specialist-strawberry-brand__type img {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.specialist-strawberry-brand__type span {
+  color: #7c897c;
+  font-size: 8px;
+  line-height: 1.4;
+  letter-spacing: .27em;
+}
+
+.specialist-card {
+  border-color: #e0dfd1 !important;
+  background: rgba(255, 254, 249, .94) !important;
+  box-shadow: 0 7px 24px rgba(56, 67, 41, .05);
+}
+
+.specialist-header {
+  border-bottom: 1px solid rgba(130, 148, 123, .22);
+  padding-bottom: 20px;
+}
+
+.specialist-page :is(button, input, select, textarea):focus-visible {
+  outline: 2px solid var(--strawberry-leaf) !important;
+  outline-offset: 2px;
+}
+
+.specialist-page .my-practice-pilot,
+.specialist-page .mp-server-workspace {
+  border-color: #e0dfd1;
+  background: rgba(255, 254, 249, .95);
+  box-shadow: 0 7px 24px rgba(56, 67, 41, .04);
+}
+
+.specialist-page .mp-header .mp-eyebrow,
+.specialist-page .mp-text-btn,
+.specialist-page .mp-tab.active {
+  color: var(--strawberry-deep);
+}
+
+.specialist-page .mp-tab.active {
+  border-bottom-color: var(--strawberry-leaf);
+}
+
+.specialist-page .mp-primary,
+.specialist-page .mp-server-workspace .mp-primary {
+  background: var(--strawberry-deep);
 }
 
 .specialist-page-content,
@@ -45,6 +131,20 @@
 
   .specialist-header > :first-child {
     min-width: 0;
+  }
+
+  .specialist-strawberry-brand__mark {
+    width: 43px;
+    height: 48px;
+  }
+
+  .specialist-strawberry-brand__type {
+    width: min(61vw, 225px);
+  }
+
+  .specialist-strawberry-brand__type span {
+    font-size: 7px;
+    letter-spacing: .2em;
   }
 
   .specialist-card {

@@ -1,0 +1,244 @@
+.health-landing.app-page { background:#faf9f3 !important; color:#18332a; }
+.health-landing > div:has(> .app-header) { max-width:1440px!important; margin:auto; padding:clamp(18px,3vw,48px)!important; box-sizing:border-box; }
+.health-landing .app-header { margin-bottom:18px!important; align-items:flex-start!important; }
+.health-wordmark { width:clamp(200px,34vw,430px); max-width:100%; height:auto; mix-blend-mode:multiply; }
+.health-landing .app-grid { display:grid!important; grid-template-columns:minmax(0,1fr) minmax(0,1fr)!important; gap:clamp(20px,3vw,48px)!important; align-items:start; }
+.health-landing .app-grid > section:first-child { min-width:0; }
+.health-landing .app-grid > section:first-child::after { content:""; display:block; width:100%; aspect-ratio:758/428; background:linear-gradient(to bottom,#faf9f3 0%,transparent 38%),url('/health-design/still-life.webp') center/cover no-repeat; }
+.health-landing .app-hero-title { font:500 clamp(30.4px,3.76vw,60.8px)/1.02 Georgia,serif!important; letter-spacing:-.045em; color:#132e23!important; }
+.health-landing .app-hero-text { font:400 clamp(20px,2vw,31px)/1.24 Georgia,serif!important; color:#304b3b!important; }
+.health-landing .health-code,.health-landing .app-card { background:#fffef9f5!important; border:1px solid #e0dfd1!important; box-shadow:0 7px 24px #3843290c!important; }
+.health-landing .health-code input { min-width:0; }
+.health-landing .app-card { padding:clamp(19px,2.7vw,44px)!important; border-radius:20px!important; min-width:0; }
+.health-landing .app-card > div:first-child { font:500 clamp(29px,3vw,46px)/1.12 Georgia,serif!important; }
+.health-landing .app-card textarea { background:white!important; color:#182d25!important; }
+.health-landing .app-card textarea + button,.health-landing .health-code button { background:#204634!important; color:white!important; }
+.health-landing .health-code button:disabled { opacity:.65; }
+.health-landing :focus-visible { outline:3px solid #487a58!important; outline-offset:2px; }
+@media(max-width:800px){
+ .health-landing .app-grid { grid-template-columns:minmax(0,1fr)!important; }
+ .health-landing .app-header { flex-direction:row!important; flex-wrap:wrap; gap:10px; }
+ .health-landing .health-code { margin-top:12px!important; }
+ .health-landing .health-code input { width:0!important; }
+}
+
+.health-intake [data-body-intake] { margin:0!important; width:100%; max-width:none!important; min-width:0; box-sizing:border-box; padding:clamp(18px,2.7vw,40px)!important; background:#fffef9!important; border:1px solid #e0dfd1!important; border-radius:20px; box-shadow:0 7px 24px #3843290c; color:#18332a; }
+.health-intake [data-body-intake] h2 { font:500 clamp(29px,3vw,46px)/1.12 Georgia,serif!important; color:#132e23!important; }
+.health-intake [data-body-intake] :is(input:not([type=checkbox]),select,textarea) { background-color:#fff!important; min-height:44px; max-width:100%; box-sizing:border-box; }
+.health-intake [data-body-intake] button[type=submit]:not(:disabled) { background:#204634!important; color:#fff!important; }
+.health-intake .intake-progress-label { font-size:.88rem; margin:1rem 0 .45rem; color:#405c4b; }
+.health-intake .health-intake-intro { align-self:start; }
+@media(min-width:801px) { .health-intake .health-intake-intro { position:sticky; top:20px; } }
+@media(max-width:800px) { .health-intake .app-grid > .health-intake-intro::after { display:none; } }
+
+.health-result .app-grid > section:first-child::after { aspect-ratio:670/579; background-image:linear-gradient(to bottom,#faf9f3,transparent 30%),url('/health-design/ripe.webp'); }
+.health-result .result-title { font:500 clamp(28px,3vw,48px)/1.12 Georgia,serif; color:#132e23; margin:1.25rem 0 1rem; }
+.health-result .result-steps { display:flex; list-style:none; padding:0; margin:0; gap:4px; }
+.result-steps li { flex:1; text-align:center; font:500 .85rem/1.3 system-ui,sans-serif; color:#586557; }
+.result-steps li span { display:grid; place-items:center; width:29px; height:29px; border:1px solid #aeb8ac; border-radius:50%; margin:0 auto .45rem; }
+.result-steps [aria-current] { font-weight:700; color:#204634; }
+.result-steps [aria-current] span { background:#204634; color:#fff; border-color:#204634; }
+.health-result .app-card { overflow-wrap:anywhere; }
+@media(max-width:800px){ .health-result .app-grid > section:first-child::after { height:105px; background-position:center,center 53%; } }
+
+.health-diary main { max-width:1140px!important; }
+.diary-layout { display:grid; grid-template-columns:minmax(0,2fr) minmax(230px,1fr); align-items:start; gap:clamp(14px,3vw,42px); }
+.diary-layout [data-body-diary] { margin:0!important; width:100%; min-width:0; padding:0!important; }
+.diary-layout h1,.diary-date { margin:0; font:500 clamp(32px,3.65vw,56px)/1.12 Georgia,serif!important; color:#19392c!important; }
+.diary-group,.diary-aside details,.diary-saved { border:1px solid #e1dfd1!important; background:#fffef9!important; box-shadow:0 4px 18px #38432909; border-radius:16px; }
+.diary-group { margin-bottom:14px!important; }
+.diary-group h2 { margin-top:0; font:500 23px/1.2 Georgia,serif!important; color:#244333!important; }
+.diary-group input,.diary-group textarea,.diary-group select { max-width:100%; min-width:0; box-sizing:border-box; }
+.diary-layout button[type=submit]:enabled { background:#204634!important; }
+.diary-aside { min-width:0; position:sticky; top:16px; }
+.diary-aside details { padding:18px; }
+.diary-aside summary { font:500 21px Georgia,serif; cursor:pointer; padding-bottom:12px; }
+.diary-photo { margin-top:18px; aspect-ratio:670/479; background:linear-gradient(to bottom,#faf9f3,transparent 32%),url('/health-design/ripe.webp') center/cover; }
+.diary-saved { padding:clamp(16px,3vw,32px)!important; }
+@media(max-width:800px){ .diary-layout { display:flex; flex-direction:column; } .diary-aside { position:static; width:100%; } .diary-photo { display:none; } .diary-group { padding:15px!important; } }
+
+.health-guide main { max-width:800px!important; }
+.health-guide .guide-page { max-width:740px!important; margin:18px auto 54px!important; }
+.health-guide .guide-step { color:#476451; font:600 .86rem system-ui,sans-serif; }
+.health-guide h1 { font:500 clamp(32px,3.6vw,54px)/1.12 Georgia,serif!important; color:#19392c!important; margin:10px 0 16px; }
+.health-guide .guide-card { background:#fffef9!important; border-color:#dfdfcf!important; box-shadow:0 4px 18px #38432909; }
+.health-guide .guide-primary { background:#204634!important; }
+@media(max-width:640px){ .health-guide .guide-page { padding:0!important; } }
+
+.overview-head { display:flex; align-items:start; justify-content:space-between; gap:1rem; flex-wrap:wrap; margin:0 0 22px; }
+.overview-head h1 { font:500 clamp(32px,3.6vw,54px)/1.1 Georgia,serif; color:#19392c; margin:8px 0; }
+.overview-kicker { color:#466149; font:600 .88rem system-ui,sans-serif; }
+.overview-head p,.overview-today p { color:#536354; margin:7px 0; }
+.overview-account { display:flex; align-items:center; gap:12px; flex-wrap:wrap; }
+.overview-today { padding:clamp(18px,3vw,36px); margin-bottom:22px; border-radius:18px; background:linear-gradient(95deg,#eef2e8 40%,#eef2e8df 70%,#eef2e840),url('/health-design/ripe.webp') right 60%/auto 190% no-repeat; }
+.overview-today h2 { margin:0; font:500 31px Georgia,serif; color:#19392c; }
+.overview-today button { background:#204634!important; width:auto!important; margin-top:12px; }
+.overview-panel { border:1px solid #dfdfd1!important; border-radius:18px; padding:clamp(16px,2vw,26px)!important; background:#fffef9!important; }
+.overview-panel > div:first-child:not(:has(button)),.overview-panel > div:first-child:has(button) > div:first-child { font:500 clamp(21px,2vw,28px) Georgia,serif!important; color:#19392c!important; }
+.overview-panel > div:first-child:has(button) { flex-wrap:wrap; gap:8px; }
+
+.day-result { width:100%; max-width:740px; margin:24px auto; }
+.day-result p { color:#475548; line-height:1.65; white-space:pre-wrap; overflow-wrap:anywhere; }
+.day-focus { background:#eff3e9; padding:16px 20px; border-radius:14px; margin:20px 0; }
+.day-focus h2 { margin:0; font:500 24px Georgia,serif; color:#204634; }
+.day-actions { display:flex; flex-wrap:wrap; gap:10px; }
+.day-actions button { padding:12px 20px; border:1px solid #c9d3c6; border-radius:14px; background:#f5f6ee; color:#234633; cursor:pointer; font:600 15px system-ui,sans-serif; }
+.day-actions button:first-child { background:#204634; color:white; }
+.day-history { overflow-wrap:anywhere; }
+.day-history .overview-kicker { margin-top:14px; }
+.day-history > div:first-child { border-bottom:1px solid #dce2d5; padding-bottom:14px; }
+
+.context-form h2 { margin:0 0 10px; font:500 23px/1.2 Georgia,serif; color:#244333; }
+.health-guide .context-form > section { background:#fffef9!important; border-color:#dfdfcf!important; }
+.context-form :is(input,textarea,select,button):focus-visible { outline:2px solid #476451!important; outline-offset:2px; }
+.context-actions { display:flex; gap:12px; }
+@media(max-width:540px){ .context-actions { flex-direction:column; } .context-actions button { flex:none!important; } }
+
+.requests-page header p { margin:0 0 20px; color:#536354; line-height:1.55; }
+.requests-page .request-form { padding:clamp(16px,3vw,28px); border:1px solid; border-radius:16px; }
+.requests-page h2 { margin:0 0 16px; font:500 24px Georgia,serif; color:#244333; }
+.request-item { width:100%; min-width:0; text-align:left; font:inherit; }
+.requests-page :is(button,input,textarea):focus-visible { outline:2px solid #476451!important; outline-offset:2px; }
+
+.portion { margin-top:12px; padding-top:12px; border-top:1px solid #dce2d5; }
+.portion button { padding:8px 12px; border-radius:10px; border:1px solid #c9d3c6; background:#f6f8f0; color:#244333; cursor:pointer; }
+.portion button:disabled { opacity:.55; cursor:default; }
+.portion-row { display:flex; align-items:end; flex-wrap:wrap; gap:8px; margin-bottom:8px; }
+.portion label { display:block; min-width:0; }
+.portion input,.portion select { display:block; border:1px solid #c9d3c6; background:white; color:#244333; padding:8px; border-radius:8px; max-width:100%; }
+.portion input { width:90px; }
+.portion-total { background:#eff3e9; padding:16px; border-radius:14px; margin:12px 0; color:#244333; }
+
+.portion-ingredient { margin:12px 0; padding-bottom:8px; border-bottom:1px solid #e4e6dc; }
+.portion-ingredient > div > button { margin:4px; }
+
+.day-nutrition { margin:20px 0; padding:18px; background:#f5f7ef; border:1px solid #dce2d5; border-radius:16px; color:#244333; }
+.day-nutrition h2 { margin:0 0 12px; font:500 25px Georgia,serif; }
+.nutrition-switch { display:flex; gap:6px; }
+.nutrition-switch button { border:1px solid #b4c2b4; border-radius:10px; padding:8px 15px; color:#244333; background:white; cursor:pointer; }
+.nutrition-switch button[aria-pressed=true] { background:#244333; color:white; }
+.macro-bar { display:flex; height:14px; border-radius:7px; overflow:hidden; margin:12px 0; }
+.day-nutrition details { padding:10px 0; border-bottom:1px solid #dce2d5; }
+.day-nutrition summary { cursor:pointer; }
+.day-nutrition details > div { padding:8px 0 0 16px; font-size:.9rem; }
+
+/* DESIGN-001 compatibility layer for the current A3/A5 components. */
+.health-overview [data-tour-container] {
+  color: #26382d;
+}
+
+.health-overview [data-tour-target="patient-overview"] {
+  padding: 18px 20px !important;
+  border: 1px solid #dfe1d5 !important;
+  border-radius: 18px;
+  background: rgba(255, 254, 249, .94);
+  box-shadow: 0 7px 24px rgba(56, 67, 41, .05);
+}
+
+.health-overview [data-tour-target="patient-diary"] {
+  min-height: 180px;
+  padding: clamp(20px, 4vw, 38px) !important;
+  border-radius: 20px;
+  background:
+    linear-gradient(90deg, rgba(238, 242, 232, .98) 0%, rgba(238, 242, 232, .9) 52%, rgba(238, 242, 232, .22) 100%),
+    url('/health-design/ripe.webp') right 56% / auto 220% no-repeat;
+  display: flex;
+  align-items: flex-end;
+}
+
+.health-overview [data-tour-target="patient-diary"] button {
+  width: auto !important;
+  min-width: min(100%, 260px);
+  background: #204634 !important;
+}
+
+.health-overview [data-tour-target="patient-ai"],
+.health-overview [data-tour-target="patient-health"] {
+  border: 1px solid #dfe1d5 !important;
+  border-radius: 18px !important;
+  background: rgba(255, 254, 249, .95) !important;
+  box-shadow: 0 4px 18px rgba(56, 67, 41, .04);
+}
+
+.health-diary .health-diary-form {
+  width: 100%;
+  max-width: 880px !important;
+  margin: 0 auto !important;
+  padding: 0 !important;
+  color: #26382d;
+}
+
+.health-diary .health-diary-form > .diary-group {
+  margin-bottom: 14px !important;
+  padding: clamp(16px, 2.5vw, 24px) !important;
+  border: 1px solid #e1dfd1 !important;
+  border-radius: 16px !important;
+  background: #fffef9 !important;
+  box-shadow: 0 4px 18px rgba(56, 67, 41, .035);
+}
+
+.health-diary .diary-group > div:first-child {
+  margin-top: 0 !important;
+  color: #244333 !important;
+  font: 500 23px/1.2 Georgia, serif !important;
+}
+
+.health-diary .health-diary-form :is(input, textarea, select) {
+  max-width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+  background: #fff !important;
+}
+
+.health-diary .health-diary-form button[type="submit"]:not(:disabled) {
+  background: #204634 !important;
+}
+
+.health-diary .diary-saved {
+  border: 1px solid #e1dfd1 !important;
+  border-radius: 18px;
+  background: #fffef9;
+  box-shadow: 0 4px 18px rgba(56, 67, 41, .035);
+}
+
+.health-guide .requests-page,
+.health-guide .context-form {
+  width: 100%;
+  max-width: 780px !important;
+  color: #26382d;
+}
+
+.health-guide .requests-page header h1,
+.health-guide .context-form > h1 {
+  margin: 10px 0 16px;
+  color: #19392c !important;
+  font: 500 clamp(32px, 3.6vw, 54px)/1.12 Georgia, serif !important;
+}
+
+.health-guide .request-item {
+  width: 100%;
+  min-width: 0;
+  color: inherit;
+  text-align: left;
+  font: inherit;
+}
+
+.health-guide .guide-primary {
+  background: #204634 !important;
+}
+
+@media (max-width: 800px) {
+  .health-overview [data-tour-target="patient-diary"] {
+    min-height: 144px;
+    background-position: center, right center;
+    background-size: 100% 100%, cover;
+  }
+
+  .health-diary .health-diary-form {
+    padding: 0 !important;
+  }
+
+  .health-diary .health-diary-form > .diary-group {
+    padding: 15px !important;
+  }
+}
