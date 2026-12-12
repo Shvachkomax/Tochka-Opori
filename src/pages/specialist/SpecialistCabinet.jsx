@@ -65,7 +65,7 @@ function SpecialistBrand() {
       <a className="specialist-strawberry-brand" href="/strawberry-support" aria-label="Земляничные поляны — на главную Support">
         <img className="specialist-strawberry-brand__mark" src="/strawberry-support-mark-v2.webp" alt="" />
         <span className="specialist-strawberry-brand__type">
-          <img src="/strawberry-support-wordmark-v3.webp" alt="Земляничные поляны" />
+          <img src="/strawberry-support-wordmark-v4.png" alt="Земляничные поляны" />
           <span>КАБИНЕТ СПЕЦИАЛИСТА</span>
         </span>
       </a>

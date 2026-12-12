@@ -28,7 +28,7 @@ export default function StrawberryReport({
         <div className="strawberry-entry__brand" aria-label="Земляничные поляны — Поддержка">
           <img className="strawberry-entry__brand-sprig" src="/strawberry-support-mark-v2.webp" alt="" width="66" height="70" />
           <span className="strawberry-entry__brand-type">
-            <img className="strawberry-entry__wordmark" src="/strawberry-support-wordmark-v3.webp" alt="Земляничные поляны" width="320" height="56" />
+            <img className="strawberry-entry__wordmark" src="/strawberry-support-wordmark-v4.png" alt="Земляничные поляны" width="320" height="64" />
             <span className="strawberry-entry__brand-caption">ПОДДЕРЖКА</span>
           </span>
         </div>

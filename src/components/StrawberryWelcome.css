@@ -75,7 +75,7 @@
   display: block;
   width: 100%;
   height: auto;
-  aspect-ratio: 320 / 56;
+  aspect-ratio: 320 / 64;
   object-fit: contain;
 }
 .strawberry-entry__brand-caption {
