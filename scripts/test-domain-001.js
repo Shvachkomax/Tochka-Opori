@@ -18,6 +18,8 @@ const LEGACY_ORIGINS = [
   "https://health.tochka-opori.online",
 ];
 const DOMAIN_001_ORIGINS = [
+  "https://strawberry-fields.ru",
+  "https://health.strawberry-fields.ru",
   "https://zemlyanichnyepolyany.ru",
   "https://health.zemlyanichnyepolyany.ru",
 ];
@@ -39,9 +41,14 @@ for (const origin of [...LEGACY_ORIGINS, ...DOMAIN_001_ORIGINS]) {
 }
 
 for (const origin of [
+  "https://www.strawberry-fields.ru",
   "https://www.zemlyanichnyepolyany.ru",
   "https://zemlyanichnye-polyany.ru",
   "https://www.zemlyanichnye-polyany.ru",
+  "https://fields-strawberry.ru",
+  "https://ewcha.ru",
+  "https://evil.strawberry-fields.ru",
+  "https://strawberry-fields.ru.attacker.example",
   "https://evil.zemlyanichnyepolyany.ru",
   "https://zemlyanichnyepolyany.ru.attacker.example",
   REJECTED_MISSPELLED_ORIGIN,
@@ -63,23 +70,32 @@ assert.doesNotMatch(
 );
 
 const vercel = JSON.parse(read("vercel.json"));
-assert.equal(vercel.redirects.length, 4, "DOMAIN-001 must contain only the four scoped domain redirects");
 const findRedirect = (hostPattern, source) => vercel.redirects.find(
   (redirect) => redirect.source === source && redirect.has?.[0]?.value === hostPattern,
 );
 
-for (const aliasHostPattern of [
-  "^www\\.zemlyanichnyepolyany\\.ru$",
-  "^zemlyanichnye-polyany\\.ru$",
-  "^www\\.zemlyanichnye-polyany\\.ru$",
-]) {
+const aliasRedirects = [
+  ["^www\\.strawberry-fields\\.ru$", "https://strawberry-fields.ru/:path*"],
+  ["^zemlyanichnyepolyany\\.ru$", "https://strawberry-fields.ru/:path*"],
+  ["^www\\.zemlyanichnyepolyany\\.ru$", "https://strawberry-fields.ru/:path*"],
+  ["^health\\.zemlyanichnyepolyany\\.ru$", "https://health.strawberry-fields.ru/:path*"],
+  ["^zemlyanichnye-polyany\\.ru$", "https://strawberry-fields.ru/:path*"],
+  ["^www\\.zemlyanichnye-polyany\\.ru$", "https://strawberry-fields.ru/:path*"],
+];
+assert.equal(
+  vercel.redirects.length,
+  aliasRedirects.length + 1,
+  "DOMAIN-001 must contain only scoped alias redirects plus the canonical Support root redirect",
+);
+
+for (const [aliasHostPattern, destination] of aliasRedirects) {
   const redirect = findRedirect(aliasHostPattern, "/:path*");
   assert.ok(redirect, `Missing alias redirect for ${aliasHostPattern}`);
-  assert.equal(redirect.destination, "https://zemlyanichnyepolyany.ru/:path*");
+  assert.equal(redirect.destination, destination);
   assert.equal(redirect.permanent, false, "Activation redirects must remain rollback-friendly 307s");
 }
 
-const rootRedirect = findRedirect("^zemlyanichnyepolyany\\.ru$", "/");
+const rootRedirect = findRedirect("^strawberry-fields\\.ru$", "/");
 assert.ok(rootRedirect, "Missing canonical Support root redirect");
 assert.deepEqual(
   {
@@ -95,12 +111,14 @@ assert.deepEqual(
   "The new Support apex root must use a rollback-friendly 307 redirect",
 );
 assert.deepEqual(rootRedirect.has, [
-  { type: "host", value: "^zemlyanichnyepolyany\\.ru$" },
+  { type: "host", value: "^strawberry-fields\\.ru$" },
 ]);
 
 const hostPattern = new RegExp(rootRedirect.has[0].value);
-assert.equal(hostPattern.test("zemlyanichnyepolyany.ru"), true);
+assert.equal(hostPattern.test("strawberry-fields.ru"), true);
 for (const hostname of [
+  "health.strawberry-fields.ru",
+  "www.strawberry-fields.ru",
   "health.zemlyanichnyepolyany.ru",
   "www.zemlyanichnyepolyany.ru",
   "zemlyanichnye-polyany.ru",
@@ -117,10 +135,10 @@ for (const hostname of [
 
 const originalSiteUrl = process.env.SITE_URL;
 try {
-  process.env.SITE_URL = "https://zemlyanichnyepolyany.ru";
+  process.env.SITE_URL = "https://strawberry-fields.ru";
   assert.equal(
     getInviteUrl("synthetic-token"),
-    "https://zemlyanichnyepolyany.ru/invite/synthetic-token",
+    "https://strawberry-fields.ru/invite/synthetic-token",
     "Future Production SITE_URL must generate invitations on the canonical domain",
   );
 } finally {
@@ -140,23 +158,32 @@ for (const relative of [
 ]) {
   const source = `https://tochka-opori.online${relative}`;
   assert.equal(
-    rebasePreservingPathAndQuery(source, "https://zemlyanichnyepolyany.ru"),
-    `https://zemlyanichnyepolyany.ru${relative}`,
+    rebasePreservingPathAndQuery(source, "https://strawberry-fields.ru"),
+    `https://strawberry-fields.ru${relative}`,
     `Future domain redirect contract must preserve ${relative}`,
   );
 }
 
 for (const aliasOrigin of [
+  "https://www.strawberry-fields.ru",
+  "https://zemlyanichnyepolyany.ru",
   "https://www.zemlyanichnyepolyany.ru",
   "https://zemlyanichnye-polyany.ru",
   "https://www.zemlyanichnye-polyany.ru",
 ]) {
   const source = `${aliasOrigin}/invite/synthetic-token?source=specialist`;
   assert.equal(
-    rebasePreservingPathAndQuery(source, "https://zemlyanichnyepolyany.ru"),
-    "https://zemlyanichnyepolyany.ru/invite/synthetic-token?source=specialist",
+    rebasePreservingPathAndQuery(source, "https://strawberry-fields.ru"),
+    "https://strawberry-fields.ru/invite/synthetic-token?source=specialist",
   );
 }
+
+const legacyHealthSource = "https://health.zemlyanichnyepolyany.ru/specialist?resume=1";
+assert.equal(
+  rebasePreservingPathAndQuery(legacyHealthSource, "https://health.strawberry-fields.ru"),
+  "https://health.strawberry-fields.ru/specialist?resume=1",
+  "The previous Health hostname must redirect to the canonical Health hostname",
+);
 
 const sessionAccess = read("src/lib/sessionAccess.js");
 assert.match(sessionAccess, /BODY_PAIR_KEY\s*=\s*"body_session_pair"/);
