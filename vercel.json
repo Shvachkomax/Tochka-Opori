@@ -7,6 +7,52 @@
       "codex/sec-003-pepper-compat": false
     }
   },
+  "redirects": [
+    {
+      "source": "/:path*",
+      "has": [
+        {
+          "type": "host",
+          "value": "^www\\.zemlyanichnyepolyany\\.ru$"
+        }
+      ],
+      "destination": "https://zemlyanichnyepolyany.ru/:path*",
+      "permanent": false
+    },
+    {
+      "source": "/:path*",
+      "has": [
+        {
+          "type": "host",
+          "value": "^zemlyanichnye-polyany\\.ru$"
+        }
+      ],
+      "destination": "https://zemlyanichnyepolyany.ru/:path*",
+      "permanent": false
+    },
+    {
+      "source": "/:path*",
+      "has": [
+        {
+          "type": "host",
+          "value": "^www\\.zemlyanichnye-polyany\\.ru$"
+        }
+      ],
+      "destination": "https://zemlyanichnyepolyany.ru/:path*",
+      "permanent": false
+    },
+    {
+      "source": "/",
+      "has": [
+        {
+          "type": "host",
+          "value": "^zemlyanichnyepolyany\\.ru$"
+        }
+      ],
+      "destination": "/strawberry-support",
+      "permanent": false
+    }
+  ],
   "rewrites": [
     {
       "source": "/((?!api/.*|audio/.*|support-practices/.*).*)",
