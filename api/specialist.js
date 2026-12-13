@@ -3,7 +3,11 @@ import { handlePatientDraft,loadPatientDraftSources } from "../lib/clinical/pati
 import { deploymentOrganizationId } from "../lib/security/deployment-scope.js";
 import crypto from "node:crypto";
 import { getSupabase } from "../lib/supabase.js";
-import { applyCors, handleOptions } from "../lib/security/cors.js";
+import {
+  applyCors,
+  handleOptions,
+  PRODUCTION_ALLOWED_ORIGINS,
+} from "../lib/security/cors.js";
 import { rateLimit } from "../lib/security/rate-limit.js";
 import { hashToken } from "../lib/security/council-token.js";
 import { getInviteUrl } from "../lib/config/site-url.js";
@@ -48,14 +52,8 @@ const LEGACY_COOKIE_PATH = "/api/specialist";
 
 // ── Allowed origins for cookie-authenticated requests ─────
 
-const BASE_ALLOWED_ORIGINS = [
-  "https://tochka-opori.online",
-  "https://www.tochka-opori.online",
-  "https://health.tochka-opori.online",
-];
-
 function buildAllowedOrigins() {
-  const origins = [...BASE_ALLOWED_ORIGINS];
+  const origins = [...PRODUCTION_ALLOWED_ORIGINS];
   if (process.env.SITE_URL) {
     try {
       const u = new URL(process.env.SITE_URL);

@@ -6,6 +6,19 @@
       "codex/sec-003-pepper-compat": false
     }
   },
+  "redirects": [
+    {
+      "source": "/",
+      "has": [
+        {
+          "type": "host",
+          "value": "^zemlyanichniepolyany\\.ru$"
+        }
+      ],
+      "destination": "/strawberry-support",
+      "permanent": false
+    }
+  ],
   "rewrites": [
     {
       "source": "/((?!api/.*|audio/.*|support-practices/.*).*)",
