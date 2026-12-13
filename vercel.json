@@ -12,10 +12,43 @@
       "has": [
         {
           "type": "host",
+          "value": "^www\\.strawberry-fields\\.ru$"
+        }
+      ],
+      "destination": "https://strawberry-fields.ru/:path*",
+      "permanent": false
+    },
+    {
+      "source": "/:path*",
+      "has": [
+        {
+          "type": "host",
+          "value": "^zemlyanichnyepolyany\\.ru$"
+        }
+      ],
+      "destination": "https://strawberry-fields.ru/:path*",
+      "permanent": false
+    },
+    {
+      "source": "/:path*",
+      "has": [
+        {
+          "type": "host",
           "value": "^www\\.zemlyanichnyepolyany\\.ru$"
         }
       ],
-      "destination": "https://zemlyanichnyepolyany.ru/:path*",
+      "destination": "https://strawberry-fields.ru/:path*",
+      "permanent": false
+    },
+    {
+      "source": "/:path*",
+      "has": [
+        {
+          "type": "host",
+          "value": "^health\\.zemlyanichnyepolyany\\.ru$"
+        }
+      ],
+      "destination": "https://health.strawberry-fields.ru/:path*",
       "permanent": false
     },
     {
@@ -26,7 +59,7 @@
           "value": "^zemlyanichnye-polyany\\.ru$"
         }
       ],
-      "destination": "https://zemlyanichnyepolyany.ru/:path*",
+      "destination": "https://strawberry-fields.ru/:path*",
       "permanent": false
     },
     {
@@ -37,7 +70,7 @@
           "value": "^www\\.zemlyanichnye-polyany\\.ru$"
         }
       ],
-      "destination": "https://zemlyanichnyepolyany.ru/:path*",
+      "destination": "https://strawberry-fields.ru/:path*",
       "permanent": false
     },
     {
@@ -45,7 +78,7 @@
       "has": [
         {
           "type": "host",
-          "value": "^zemlyanichnyepolyany\\.ru$"
+          "value": "^strawberry-fields\\.ru$"
         }
       ],
       "destination": "/strawberry-support",
