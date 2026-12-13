@@ -18,9 +18,10 @@ const LEGACY_ORIGINS = [
   "https://health.tochka-opori.online",
 ];
 const DOMAIN_001_ORIGINS = [
-  "https://zemlyanichniepolyany.ru",
-  "https://health.zemlyanichniepolyany.ru",
+  "https://zemlyanichnyepolyany.ru",
+  "https://health.zemlyanichnyepolyany.ru",
 ];
+const REJECTED_MISSPELLED_ORIGIN = `https://${["zemlyanich", "nie", "polyany"].join("")}.ru`;
 
 function corsResult(origin) {
   const headers = {};
@@ -38,9 +39,12 @@ for (const origin of [...LEGACY_ORIGINS, ...DOMAIN_001_ORIGINS]) {
 }
 
 for (const origin of [
-  "https://www.zemlyanichniepolyany.ru",
-  "https://evil.zemlyanichniepolyany.ru",
-  "https://zemlyanichniepolyany.ru.attacker.example",
+  "https://www.zemlyanichnyepolyany.ru",
+  "https://zemlyanichnye-polyany.ru",
+  "https://www.zemlyanichnye-polyany.ru",
+  "https://evil.zemlyanichnyepolyany.ru",
+  "https://zemlyanichnyepolyany.ru.attacker.example",
+  REJECTED_MISSPELLED_ORIGIN,
   "https://xn--e1aaefocdjbcjl5hrcf7cj.xn--p1ai",
 ]) {
   assert.equal(corsResult(origin).allowed, false, `${origin} must remain outside the API allowlist`);
@@ -59,8 +63,24 @@ assert.doesNotMatch(
 );
 
 const vercel = JSON.parse(read("vercel.json"));
-assert.equal(vercel.redirects.length, 1, "DOMAIN-001 must add exactly one deployment redirect");
-const rootRedirect = vercel.redirects[0];
+assert.equal(vercel.redirects.length, 4, "DOMAIN-001 must contain only the four scoped domain redirects");
+const findRedirect = (hostPattern, source) => vercel.redirects.find(
+  (redirect) => redirect.source === source && redirect.has?.[0]?.value === hostPattern,
+);
+
+for (const aliasHostPattern of [
+  "^www\\.zemlyanichnyepolyany\\.ru$",
+  "^zemlyanichnye-polyany\\.ru$",
+  "^www\\.zemlyanichnye-polyany\\.ru$",
+]) {
+  const redirect = findRedirect(aliasHostPattern, "/:path*");
+  assert.ok(redirect, `Missing alias redirect for ${aliasHostPattern}`);
+  assert.equal(redirect.destination, "https://zemlyanichnyepolyany.ru/:path*");
+  assert.equal(redirect.permanent, false, "Activation redirects must remain rollback-friendly 307s");
+}
+
+const rootRedirect = findRedirect("^zemlyanichnyepolyany\\.ru$", "/");
+assert.ok(rootRedirect, "Missing canonical Support root redirect");
 assert.deepEqual(
   {
     source: rootRedirect.source,
@@ -75,14 +95,17 @@ assert.deepEqual(
   "The new Support apex root must use a rollback-friendly 307 redirect",
 );
 assert.deepEqual(rootRedirect.has, [
-  { type: "host", value: "^zemlyanichniepolyany\\.ru$" },
+  { type: "host", value: "^zemlyanichnyepolyany\\.ru$" },
 ]);
 
 const hostPattern = new RegExp(rootRedirect.has[0].value);
-assert.equal(hostPattern.test("zemlyanichniepolyany.ru"), true);
+assert.equal(hostPattern.test("zemlyanichnyepolyany.ru"), true);
 for (const hostname of [
-  "health.zemlyanichniepolyany.ru",
-  "www.zemlyanichniepolyany.ru",
+  "health.zemlyanichnyepolyany.ru",
+  "www.zemlyanichnyepolyany.ru",
+  "zemlyanichnye-polyany.ru",
+  "www.zemlyanichnye-polyany.ru",
+  new URL(REJECTED_MISSPELLED_ORIGIN).hostname,
   "tochka-opori.online",
   "www.tochka-opori.online",
   "health.tochka-opori.online",
@@ -94,10 +117,10 @@ for (const hostname of [
 
 const originalSiteUrl = process.env.SITE_URL;
 try {
-  process.env.SITE_URL = "https://zemlyanichniepolyany.ru";
+  process.env.SITE_URL = "https://zemlyanichnyepolyany.ru";
   assert.equal(
     getInviteUrl("synthetic-token"),
-    "https://zemlyanichniepolyany.ru/invite/synthetic-token",
+    "https://zemlyanichnyepolyany.ru/invite/synthetic-token",
     "Future Production SITE_URL must generate invitations on the canonical domain",
   );
 } finally {
@@ -117,9 +140,21 @@ for (const relative of [
 ]) {
   const source = `https://tochka-opori.online${relative}`;
   assert.equal(
-    rebasePreservingPathAndQuery(source, "https://zemlyanichniepolyany.ru"),
-    `https://zemlyanichniepolyany.ru${relative}`,
+    rebasePreservingPathAndQuery(source, "https://zemlyanichnyepolyany.ru"),
+    `https://zemlyanichnyepolyany.ru${relative}`,
     `Future domain redirect contract must preserve ${relative}`,
+  );
+}
+
+for (const aliasOrigin of [
+  "https://www.zemlyanichnyepolyany.ru",
+  "https://zemlyanichnye-polyany.ru",
+  "https://www.zemlyanichnye-polyany.ru",
+]) {
+  const source = `${aliasOrigin}/invite/synthetic-token?source=specialist`;
+  assert.equal(
+    rebasePreservingPathAndQuery(source, "https://zemlyanichnyepolyany.ru"),
+    "https://zemlyanichnyepolyany.ru/invite/synthetic-token?source=specialist",
   );
 }
 

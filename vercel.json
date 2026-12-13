@@ -8,11 +8,44 @@
   },
   "redirects": [
     {
+      "source": "/:path*",
+      "has": [
+        {
+          "type": "host",
+          "value": "^www\\.zemlyanichnyepolyany\\.ru$"
+        }
+      ],
+      "destination": "https://zemlyanichnyepolyany.ru/:path*",
+      "permanent": false
+    },
+    {
+      "source": "/:path*",
+      "has": [
+        {
+          "type": "host",
+          "value": "^zemlyanichnye-polyany\\.ru$"
+        }
+      ],
+      "destination": "https://zemlyanichnyepolyany.ru/:path*",
+      "permanent": false
+    },
+    {
+      "source": "/:path*",
+      "has": [
+        {
+          "type": "host",
+          "value": "^www\\.zemlyanichnye-polyany\\.ru$"
+        }
+      ],
+      "destination": "https://zemlyanichnyepolyany.ru/:path*",
+      "permanent": false
+    },
+    {
       "source": "/",
       "has": [
         {
           "type": "host",
-          "value": "^zemlyanichniepolyany\\.ru$"
+          "value": "^zemlyanichnyepolyany\\.ru$"
         }
       ],
       "destination": "/strawberry-support",
