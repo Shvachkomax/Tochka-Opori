@@ -7,6 +7,10 @@ const statuses = {
   held: "Ожидает подтверждения", requested: "Ожидает подтверждения", confirmed: "Подтверждена", declined: "Отклонена специалистом",
   completed: "Приём состоялся", cancelled: "Отменена", expired: "Время брони истекло",
 };
+const patientNotificationLabels = {
+  booking_confirmed: "Специалист подтвердил вашу заявку.",
+  booking_declined: "Специалист отклонил заявку. Это время снова доступно для записи.",
+};
 const dateFormat = new Intl.DateTimeFormat("ru-RU", {
   dateStyle: "medium", timeStyle: "short", timeZone: "UTC",
 });
@@ -28,7 +32,105 @@ async function post(path, data, signal) {
   return result;
 }
 
-function AppointmentList({ title, bookings }) {
+function NewBookingForm({ services, request, onSaved }) {
+  const [serviceId, setServiceId] = useState(services[0].service_id);
+  const [day, setDay] = useState("");
+  const [slots, setSlots] = useState([]);
+  const [startTime, setStartTime] = useState("");
+  const [loading, setLoading] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [accepted, setAccepted] = useState(false);
+  const [error, setError] = useState("");
+  const reservation = useRef(null);
+  const today = new Date().toISOString().slice(0, 10);
+
+  useEffect(() => {
+    if (!day) return undefined;
+    const controller = new AbortController();
+    setLoading(true);
+    setError("");
+    request("getPracticeSlots", { service_id: serviceId, day }, controller.signal)
+      .then(({ free }) => {
+        if (!controller.signal.aborted) {
+          setSlots((free || []).filter((slot) => Date.parse(slot.starts_at) > Date.now()));
+        }
+      })
+      .catch((err) => { if (!controller.signal.aborted) setError(err.message); })
+      .finally(() => { if (!controller.signal.aborted) setLoading(false); });
+    return () => controller.abort();
+  }, [request, serviceId, day]);
+
+  function resetSlot() {
+    setStartTime("");
+    setSlots([]);
+    setError("");
+    reservation.current = null;
+  }
+
+  async function reserve(event) {
+    event.preventDefault();
+    if (!accepted || busy || !startTime) return;
+    setBusy(true);
+    setError("");
+    const key = reservation.current ||= crypto.randomUUID();
+    try {
+      await request("reservePracticeBooking", {
+        service_id: serviceId,
+        day,
+        start_time: startTime,
+        idempotency_key: key,
+      });
+      resetSlot();
+      setDay("");
+      setAccepted(false);
+      await onSaved();
+    } catch (err) {
+      if (err.status === 409) reservation.current = null;
+      setError(err.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <form className="practice-patient-fields" onSubmit={reserve} data-testid="a2-patient-booking" data-tour-target="patient-booking-form">
+      <label>Услуга и место приёма
+        <select data-testid="a2-patient-service" value={serviceId} disabled={busy}
+          onChange={(event) => { resetSlot(); setServiceId(event.target.value); }}>
+          {services.map((service) => (
+            <option key={service.service_id} value={service.service_id}>
+              {[service.name, service.place_name || formats[service.format], `${Number(service.price_kop || 0) / 100} ₽`, `${service.duration_min} мин`].filter(Boolean).join(" · ")}
+            </option>
+          ))}
+        </select>
+      </label>
+      <label>Дата приёма
+        <input data-testid="a2-patient-day" type="date" min={today} value={day} disabled={busy}
+          onChange={(event) => { resetSlot(); setDay(event.target.value); }} required />
+      </label>
+      {day && (
+        <label>Свободное время (UTC)
+          <select data-testid="a2-patient-slot" value={startTime} required disabled={busy || loading || !slots.length}
+            onChange={(event) => { reservation.current = null; setStartTime(event.target.value); }}>
+            <option value="">{loading ? "Загружаем время…" : slots.length ? "Выберите время" : "Свободного времени нет"}</option>
+            {slots.map((slot) => <option key={slot.starts_at} value={slot.start_time}>{slot.start_time}</option>)}
+          </select>
+        </label>
+      )}
+      <p>Будет создана заявка без оплаты. Специалист отдельно подтвердит или отклонит её.</p>
+      <label className="practice-patient-consent">
+        <input type="checkbox" checked={accepted} onChange={(event) => setAccepted(event.target.checked)} required />
+        Согласен отправить заявку без списания средств и без подтверждения платежа.
+      </label>
+      <button type="submit" data-testid="a2-patient-reserve" disabled={busy || loading || !startTime || !accepted}>
+        {busy ? "Сохраняем…" : "Отправить заявку без оплаты"}
+      </button>
+      {error && <p role="alert">{error}</p>}
+    </form>
+  );
+}
+
+function AppointmentList({ title, bookings, busy, onCancel }) {
   if (!bookings.length) return null;
   return (
     <>
@@ -38,12 +140,19 @@ function AppointmentList({ title, bookings }) {
           const service = booking.practice_services;
           const status = booking.status === "held" && Date.parse(booking.expires_at) <= Date.now()
             ? "expired" : booking.status;
+          const canCancel = booking.booking_flow === "unpaid_request" && status === "requested";
           return (
             <li key={booking.id} className="practice-patient-card">
               <strong>{booking.experts?.name || "Специалист"} · {service?.name || "Приём"}</strong>
               <span>{[booking.organizations?.name, booking.practice_places?.name, formats[service?.format]].filter(Boolean).join(" · ")}</span>
               <time dateTime={booking.starts_at}>{dateFormat.format(new Date(booking.starts_at))} UTC</time>
               <span>{statuses[status] || "Статус не распознан"}</span>
+              {canCancel && Date.parse(booking.starts_at) > Date.now() && (
+                <div className="practice-patient-actions">
+                  <button type="button" className="practice-patient-secondary" data-testid="a2-patient-cancel" disabled={busy}
+                    onClick={() => onCancel(booking)}>Отменить заявку</button>
+                </div>
+              )}
             </li>
           );
         })}
@@ -60,6 +169,7 @@ export default function PracticePatientBooking({ sessionId, accessToken, module,
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  const [cancellation, setCancellation] = useState(null);
   const balanceCallback = useRef(onBalanceChange);
   balanceCallback.current = onBalanceChange;
   const peerModule = module === "support" ? "body" : "support";
@@ -160,15 +270,68 @@ export default function PracticePatientBooking({ sessionId, accessToken, module,
     && Date.parse(booking.starts_at) > Date.now()
     && (booking.status !== "held" || Date.parse(booking.expires_at) > Date.now()));
   const history = bookings.filter((booking) => !upcoming.includes(booking));
+  async function requestCancellation(booking) {
+    setBusy(true);
+    setError("");
+    try {
+      const quote = await request("quotePracticeCancellation", { booking_id: booking.id });
+      setCancellation({ ...quote, idempotency_key: crypto.randomUUID() });
+    } catch (err) { setError(err.message); }
+    finally { setBusy(false); }
+  }
+
+  async function cancelBooking() {
+    setBusy(true);
+    setError("");
+    try {
+      const result = await request("cancelPracticeBookingPublic", {
+        booking_id: cancellation.booking_id,
+        idempotency_key: cancellation.idempotency_key,
+      });
+      setCancellation(null);
+      setNotice(result.status === "cancelled"
+        ? "Неоплаченная заявка отменена. Платёж и возврат не выполнялись."
+        : "Статус заявки обновлён.");
+    } catch (err) {
+      setError(err.message);
+    } finally { await refresh(); setBusy(false); }
+  }
   return (
     <section className="practice-patient" data-testid="a2-patient-panel" data-tour-target="patient-specialist" {...tourState}>
       {error && <p role="alert">{error}</p>}
       {notice && <p role="status">{notice}</p>}
+      {cancellation && (
+        <section className="practice-patient-card" role="dialog" aria-label="Подтверждение отмены">
+          <strong>Отменить заявку?</strong>
+          <p>Списаний и возвратов не будет. После отмены слот снова станет доступен.</p>
+          {cancellation.can_cancel ? (
+            <button type="button" disabled={busy} onClick={cancelBooking}>Подтвердить отмену</button>
+          ) : <p>Эту заявку уже нельзя отменить.</p>}
+          <button type="button" className="practice-patient-secondary" disabled={busy} onClick={() => setCancellation(null)}>Сохранить заявку</button>
+        </section>
+      )}
       {!cabinet ? (
         <button type="button" onClick={() => { setError(""); refresh(); }}>Обновить кабинет</button>
       ) : (
         <>
-          <p role="status">Каталог и расписание доступны только для просмотра. Создание, подтверждение, отмена и оплата записей будут включены отдельным релизом.</p>
+          <p role="status">Оплата не подключена: цены и свободное время доступны, а запись сохраняется только как неоплаченная заявка.</p>
+          {(cabinet.notifications || []).length > 0 && (
+            <section aria-label="Уведомления о записях">
+              <h3>Уведомления</h3>
+              <ul className="practice-patient-list">
+                {(cabinet.notifications || []).map((notification) => {
+                  const booking = notification.practice_bookings || {};
+                  return (
+                    <li key={notification.id} className="practice-patient-card">
+                      <strong>{patientNotificationLabels[notification.event] || "Статус заявки изменён."}</strong>
+                      <span>{[booking.experts?.name, booking.practice_services?.name].filter(Boolean).join(" · ")}</span>
+                      {booking.starts_at && <time dateTime={booking.starts_at}>{dateFormat.format(new Date(booking.starts_at))} UTC</time>}
+                    </li>
+                  );
+                })}
+              </ul>
+            </section>
+          )}
           <div data-tour-target="patient-booking" {...tourState}>
             <h3>Мои специалисты</h3>
             {specialists.length === 0 && (
@@ -202,14 +365,12 @@ export default function PracticePatientBooking({ sessionId, accessToken, module,
                       Открепить специалиста
                     </button>
                     {selected === key && (specialist.services.length ? (
-                      <ul className="practice-patient-list" aria-label="Услуги специалиста">
-                        {specialist.services.map((service) => <li key={service.service_id} className="practice-patient-card">
-                          <strong>{service.name}</strong>
-                          <span>{[service.place_name || formats[service.format], `${Number(service.price_kop || 0) / 100} ₽`, `${service.duration_min} мин`].filter(Boolean).join(" · ")}</span>
-                          <span>Онлайн-запись будет доступна после отдельного релиза бронирования.</span>
-                        </li>)}
-                      </ul>
-                    ) : <p>У этого специалиста пока нет активных серверных услуг.</p>)}
+                      <NewBookingForm
+                        key={specialist.services.map(({ service_id }) => service_id).join(",")}
+                        services={specialist.services} request={request}
+                        onSaved={() => { setNotice("Заявка отправлена специалисту. Оплата и списание не выполнялись."); return refresh(); }}
+                      />
+                    ) : <p>У этого специалиста пока нет активных серверных услуг для записи.</p>)}
                   </li>
                 );
               })}
@@ -217,8 +378,8 @@ export default function PracticePatientBooking({ sessionId, accessToken, module,
 
             <h3>Мои записи</h3>
             {!bookings.length && <p>Здесь появятся ваши записи на приём.</p>}
-            <AppointmentList title="Ближайшие" bookings={[...upcoming].reverse()} />
-            <AppointmentList title="История" bookings={history} />
+            <AppointmentList title="Ближайшие" bookings={[...upcoming].reverse()} busy={busy} onCancel={requestCancellation} />
+            <AppointmentList title="История" bookings={history} busy={busy} onCancel={requestCancellation} />
           </div>
 
           {cabinet.linking_available && (

@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import PracticeTour from "./PracticeTour.jsx";
 import { tourStepReady, tourStorageKey } from "../../../lib/my-practice/onboarding-tour.js";
 
@@ -21,6 +21,10 @@ const loadFailureLabels = {
   availability: "расписание",
   bookings: "записи пациентов",
   finance: "финансовый статус",
+};
+const specialistNotificationLabels = {
+  booking_requested: "Поступила новая неоплаченная заявка.",
+  booking_cancelled: "Пациент отменил неподтверждённую заявку.",
 };
 
 async function callPractice(action, data = {}) {
@@ -251,6 +255,7 @@ export default function PracticeBookingPanel({
   const [services, setServices] = useState([]);
   const [availability, setAvailability] = useState([]);
   const [bookings, setBookings] = useState([]);
+  const [notifications, setNotifications] = useState([]);
   const [finance, setFinance] = useState(null);
   const [editingPlace, setEditingPlace] = useState(null);
   const [editingService, setEditingService] = useState(null);
@@ -262,6 +267,8 @@ export default function PracticeBookingPanel({
   const [loadErrors, setLoadErrors] = useState({});
   const [info, setInfo] = useState("");
   const [calendarView, setCalendarView] = useState("list");
+  const [decisionBusy, setDecisionBusy] = useState("");
+  const responseKeys = useRef(new Map());
 
   const reload = useCallback(async () => {
     setError(""); setInfo(""); setLoading(true);
@@ -283,6 +290,7 @@ export default function PracticeBookingPanel({
     applyResult(2, "availability", (result) => setAvailability(result.availability || []));
     applyResult(3, "bookings", (result) => {
       setBookings(result.bookings || []);
+      setNotifications(result.notifications || []);
       onBookingsChange?.(result.bookings || []);
     });
     applyResult(4, "finance", setFinance);
@@ -311,6 +319,28 @@ export default function PracticeBookingPanel({
     } catch (err) { setError(err.message); }
   }
   async function complete(booking) { await mutate("completePracticeBooking", { booking_id: booking.id, module: booking.module }, "Приём завершён."); }
+  async function respondToRequest(booking, decision) {
+    const mapKey = `${booking.id}:${decision}`;
+    const idempotencyKey = responseKeys.current.get(mapKey) || crypto.randomUUID();
+    responseKeys.current.set(mapKey, idempotencyKey);
+    setDecisionBusy(mapKey); setError(""); setInfo("");
+    try {
+      await callPractice("respondPracticeBookingRequest", {
+        booking_id: booking.id,
+        organization_id: booking.organization_id ?? null,
+        module: booking.module,
+        decision,
+        idempotency_key: idempotencyKey,
+      });
+      responseKeys.current.delete(mapKey);
+      await reload();
+      setInfo(decision === "confirmed" ? "Заявка подтверждена." : "Заявка отклонена, слот освобождён.");
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setDecisionBusy("");
+    }
+  }
   async function restoreDefaultAvailability() {
     const confirmed = window.confirm("Восстановить расписание 09:00–18:00 на все дни недели? Текущие часы и исключения будут отключены. Существующие записи пациентов сохранятся.");
     if (!confirmed) return;
@@ -431,6 +461,18 @@ export default function PracticeBookingPanel({
         {showExceptionForm && <AvailabilityExceptionForm organizationId={organizationId} onSaved={reload} onCancel={() => setShowExceptionForm(false)} />}
       </div>
       <button type="button" onClick={restoreDefaultAvailability} data-testid="a2-availability-reset" style={{ ...secondaryStyle, marginTop: 14 }}>Восстановить 09:00–18:00 на всю неделю</button>
+      {notifications.length > 0 && <>
+        <h3 style={{ marginTop: 22 }}>Уведомления</h3>
+        {notifications.map((notification) => {
+          const booking = notification.practice_bookings || {};
+          return <div key={notification.id} style={{ padding: "9px 0", borderBottom: "1px solid #eee", fontSize: 14 }}>
+            <strong>{specialistNotificationLabels[notification.event] || "Статус заявки изменён."}</strong>
+            <div style={{ color: "#666", fontSize: 12, marginTop: 3 }}>
+              {[booking.practice_services?.name, booking.starts_at ? new Date(booking.starts_at).toLocaleString("ru-RU") : null].filter(Boolean).join(" · ")}
+            </div>
+          </div>;
+        })}
+      </>}
       <h3 style={{ marginTop: 22 }}>Записи пациентов</h3>
       <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginBottom: 10 }} aria-label="Вид календаря">
         {[["day", "День"], ["week", "Неделя"], ["list", "Список"]].map(([value, label]) => <button key={value} type="button" onClick={() => setCalendarView(value)} style={{ ...secondaryStyle, ...(calendarView === value ? { borderColor: "#2F5D50", color: "#2F5D50", fontWeight: 700 } : {}) }}>{label}</button>)}
@@ -442,14 +484,18 @@ export default function PracticeBookingPanel({
         <div style={{ color: "#666", fontSize: 12, marginTop: 3 }}>{booking.module === "body" ? "Health" : "Support"} · {booking.organization_name || "Частная практика"}{booking.place_name ? ` · ${booking.place_name}` : ""} · {bookingStatuses[booking.status] || "Статус не распознан"}</div>
         <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginTop: 7 }}>
           {booking.client_ref && <button type="button" onClick={() => onOpenClient?.({ client_ref: booking.client_ref, module: booking.module })} style={secondaryStyle}>Открыть карту</button>}
-          {BOOKING_MUTATIONS_AVAILABLE && booking.status === "confirmed" && (booking.organization_id || null) === (organizationId || null) && <button onClick={() => complete(booking)} data-testid="a2-complete" style={primaryStyle}>Приём завершён</button>}
+          {booking.booking_flow === "unpaid_request" && booking.status === "requested" && <>
+            <button type="button" disabled={Boolean(decisionBusy)} onClick={() => respondToRequest(booking, "confirmed")} data-testid="a4-confirm-request" style={primaryStyle}>Подтвердить</button>
+            <button type="button" disabled={Boolean(decisionBusy)} onClick={() => respondToRequest(booking, "declined")} data-testid="a4-decline-request" style={secondaryStyle}>Отклонить</button>
+          </>}
+          {BOOKING_MUTATIONS_AVAILABLE && booking.booking_flow !== "unpaid_request" && booking.status === "confirmed" && (booking.organization_id || null) === (organizationId || null) && <button onClick={() => complete(booking)} data-testid="a2-complete" style={primaryStyle}>Приём завершён</button>}
         </div>
       </div>)}
     </div>}
 
     {showFinance && <div data-testid="practice-finance-section">
       <h3>Финансы</h3>
-      {finance?.payments_available === false ? <p style={{ fontSize: 13, color: "#777" }}>Операции создания, подтверждения, отмены и оплаты записей не входят в выпуск A3/A5.</p> : !finance?.transactions?.length && !loading && !error && !loadErrors.finance ? <p style={{ fontSize: 13, color: "#777" }}>Проведённых операций в выбранном контексте пока нет.</p> : <>
+      {finance?.payments_available === false ? <p style={{ fontSize: 13, color: "#777" }}>Оплата, списания и комиссии отключены. A4.1 поддерживает только заявки без предоплаты.</p> : !finance?.transactions?.length && !loading && !error && !loadErrors.finance ? <p style={{ fontSize: 13, color: "#777" }}>Проведённых операций в выбранном контексте пока нет.</p> : <>
         <p>Начислено специалисту (условные кредиты): <strong>{Number(finance?.specialist_credits || 0).toLocaleString("ru-RU")} кредитов</strong>.</p>
         <p>Комиссия сервиса по проведённым операциям: {Number(finance?.service_fee_credits || 0).toLocaleString("ru-RU")} кредитов. Выплаты в рублях не подключены.</p>
         {(finance?.breakdown || []).map((item) => <div key={`${item.module}:${item.organization_id || "private"}`} style={{ padding: "9px 0", borderBottom: "1px solid #eee", fontSize: 13 }}>

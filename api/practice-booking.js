@@ -58,6 +58,7 @@ export default async function handler(req, res) {
     case "cancelPracticeBookingPublic":
     case "listPracticeBookingsPublic":
     case "listPracticeBookings":
+    case "respondPracticeBookingRequest":
     case "completePracticeBooking":
     case "getPracticeFinance":
       return handlePracticeBooking(req, res, deps);

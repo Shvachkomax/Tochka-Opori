@@ -18,9 +18,11 @@ const other = { ...support, ownerId: "other", sessionId: "other-session" };
 const startsAt = "2099-01-19T10:00:00.000Z";
 const booking = {
   id: "booking", owner_id: health.ownerId, owner_type: health.ownerType,
-  session_id: health.sessionId, status: "confirmed", starts_at: startsAt, expert_id: "doctor-h", organization_id: "clinic",
+  session_id: health.sessionId, status: "confirmed", booking_flow: "test_credits",
+  starts_at: startsAt, expert_id: "doctor-h", organization_id: "clinic",
 };
 const tables = {
+  practice_booking_notifications: [],
   practice_patient_profile_links: [],
   sessions: [{ anonymous_owner_id: support.ownerId, module: "support", public_code: "legacy-code" }],
   patient_assignments: [
