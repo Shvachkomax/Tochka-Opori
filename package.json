@@ -74,7 +74,7 @@
     "test:specialist-navigation": "node scripts/test-specialist-navigation.js",
     "test:compat-specialist": "node scripts/test-compatibility-specialist-regression.mjs && node scripts/test-specialist-context-state.js",
     "test:my-practice-patient-cabinet": "node scripts/test-my-practice-patient-cabinet.js",
-    "test:a4-1": "node scripts/test-a4-1-unpaid-booking.mjs && node scripts/test-a4-1-handler.mjs",
+    "test:a4-1": "node scripts/test-a4-1-unpaid-booking.mjs && node scripts/test-a4-1-handler.mjs && node scripts/test-a4-1-financial-properties.mjs",
     "test:medical-record": "node scripts/test-medical-record.mjs",
     "test:a5-runtime": "node scripts/test-specialist-a5-runtime.mjs",
     "test:a5-owner": "node scripts/test-canonical-owner-a5.mjs",
@@ -101,12 +101,13 @@
     "react": "latest",
     "react-dom": "latest",
     "temporal-polyfill": "^1.0.8",
-    "vite": "latest",
-    "ws": "8.22.0"
+    "vite": "^8.4.2",
+    "ws": "^8.23.2"
   },
   "devDependencies": {
     "@electric-sql/pglite": "0.5.12",
-    "concurrently": "^9.1.0",
+    "concurrently": "^10.1.0",
+    "fast-check": "^4.11.0",
     "pg": "^8.21.0",
     "playwright": "^1.62.1"
   }

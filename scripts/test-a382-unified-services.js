@@ -42,10 +42,11 @@ assert(sessionApi.includes('.from("service_pricing")'), "legacy pricing dependen
 
 assert(patientCatalog.includes('.contains("modules", [module])'));
 assert(patientCatalog.includes("getAttachedPracticeService"));
-assert(handler.includes("BOOKING_MUTATION_ACTIONS"), "A3/A5 keeps booking mutations behind one server gate");
-assert(!handler.includes("reserve_practice_booking_with_credits"), "deferred paid booking RPC is absent");
-assert(!handler.includes("request_practice_booking_without_payment"), "deferred unpaid booking RPC is absent");
-assert(financialMode.includes("FINANCIAL_MODE_REQUIRED"), "mutations require a separately approved financial release");
+assert(handler.includes("BOOKING_MUTATION_ACTIONS"), "booking mutations remain behind one server gate");
+assert(!handler.includes("reserve_practice_booking_with_credits"), "paid booking RPC is absent");
+assert(handler.includes("request_practice_booking_without_payment"), "approved A4.1 unpaid request RPC is present");
+assert(financialMode.includes("FINANCIAL_MODE_REQUIRED"), "Production and unconfigured environments remain fail closed");
+assert(financialMode.includes("isMyPracticeTestEnvironment"), "unpaid mode is tied to the isolated Test context");
 assert(handler.includes("getAttachedPracticeService(supabase, owner, service_id)"));
 assert(handler.includes("Нет доступа к выбранному разделу"));
 assert(handler.includes("Сессия пациента не проверена"));
@@ -54,9 +55,10 @@ assert(doctorUi.includes("a2-service-module-${value}"));
 assert(doctorUi.includes('[["support", "Support"], ["body", "Health"]]'));
 assert(!doctorUi.includes("Кредитный эквивалент рассчитает сервер после сохранения цены."));
 assert(!doctorUi.includes("Math.ceil(Number(price || 0) * 10)"));
-assert(!patientUi.includes("NewBookingForm"));
+assert(patientUi.includes("NewBookingForm"));
 assert(!patientUi.includes("credits_per_ruble"));
-assert(patientUi.includes("Онлайн-запись будет доступна после отдельного релиза бронирования."));
+assert(patientUi.includes("Будет создана заявка без оплаты."));
+assert(patientUi.includes("без списания средств и без подтверждения платежа"));
 
 assert(doctorUi.includes('mutate("resetPracticeAvailabilityDefaults"'));
 assert(doctorUi.includes("Сделать выходным"));
@@ -65,4 +67,4 @@ assert.equal(TOUR_STEPS.length, 3, "A3.6 doctor tour remains three steps");
 assert.equal(PATIENT_TOUR_STEPS.support.length, 7, "A3.7 Support tour remains seven steps");
 assert.equal(PATIENT_TOUR_STEPS.health.length, 7, "A3.7 Health tour remains seven steps");
 
-console.log("A3.8.2 unified services: Production schema, attached catalog, fail-closed booking, schedule and tours PASS");
+console.log("A3.8.2/A4.1 unified services: attached catalog, Test-only unpaid requests, Production fail-closed, schedule and tours PASS");
