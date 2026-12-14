@@ -27,8 +27,8 @@ assert.deepEqual(resolvePracticeFinancialMode(test), {
   mode: null, code: "FINANCIAL_MODE_REQUIRED", financialActionsAllowed: false,
 });
 assert.deepEqual(resolvePracticeFinancialMode({ ...test, MY_PRACTICE_FINANCIAL_MODE: "payments_disabled" }), {
-  mode: null, code: "FINANCIAL_MODE_REQUIRED", financialActionsAllowed: false,
-});
+  mode: "payments_disabled", code: null, financialActionsAllowed: false,
+}, "validated Test enables only the unpaid A4.1 request workflow");
 assert.equal(resolvePracticeFinancialMode({ ...test, MY_PRACTICE_FINANCIAL_MODE: "real_payments" }).code, "REAL_PAYMENTS_NOT_IMPLEMENTED");
 assert.equal(resolvePracticeFinancialMode({ ...test, MY_PRACTICE_FINANCIAL_MODE: "unknown" }).code, "UNKNOWN_FINANCIAL_MODE");
 
@@ -44,4 +44,4 @@ assert.equal(resolvePracticeFinancialMode({ ...live, MY_PRACTICE_FINANCIAL_MODE:
 assert.equal(resolvePracticeFinancialMode({ ...live, MY_PRACTICE_FINANCIAL_MODE: "unknown" }).code, "UNKNOWN_FINANCIAL_MODE");
 assert.equal(resolvePracticeFinancialMode({ ...live, SUPABASE_URL: `https://${DATABASE_REFS.test}.supabase.co` }).code, "UNTRUSTED_FINANCIAL_ENVIRONMENT");
 
-console.log("Practice financial modes: PASS (A3/A5 mutations fail closed and real payments remain blocked)");
+console.log("Practice financial modes: PASS (Test unpaid requests enabled; Production and real payments fail closed)");

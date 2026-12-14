@@ -29,11 +29,12 @@ assert(bookingPanel.includes("!loadErrors.services"),"a failed service request c
 assert(bookingPanel.includes("PracticeTour"),"authenticated server cabinet keeps the three-step A3.6 tour");
 assert(patientBooking.includes('declined: "Отклонена специалистом"'),"patient cabinet labels declined requests safely");
 assert(patientBooking.includes('statuses[status] || "Статус не распознан"'),"patient cabinet has a neutral unknown-status fallback");
-assert(patientBooking.includes('status === "held" || status === "requested" || status === "confirmed"'),"unknown patient statuses cannot enable booking actions");
+assert(patientBooking.includes('status === "held" || status === "requested" || status === "confirmed"'),"unknown patient statuses cannot enable legacy booking actions");
+assert(patientBooking.includes('booking.booking_flow === "unpaid_request" && status === "requested"'),"unpaid patient cancellation stays scoped to requested bookings");
 assert(bookingPanel.includes('declined: "Отклонена специалистом"'),"specialist cabinet labels declined requests safely");
 assert(bookingPanel.includes('bookingStatuses[booking.status] || "Статус не распознан"'),"specialist cabinet has a neutral unknown-status fallback");
-assert(bookingPanel.includes('booking.status === "confirmed"'),"only confirmed accepted bookings retain the legacy completion action");
-assert(!bookingPanel.includes("respondPracticeBookingRequest"),"compatibility-only UI must not enable A4.1 decision controls");
+assert(bookingPanel.includes('booking.booking_flow === "unpaid_request" && booking.status === "requested"'),"A4.1 decision controls stay scoped to requested unpaid bookings");
+assert(bookingPanel.includes('booking.booking_flow !== "unpaid_request" && booking.status === "confirmed"'),"legacy completion action stays isolated from unpaid requests");
 assert(calendar.includes('["declined", "cancelled", "expired"].includes(booking.status)'),"terminal requests are excluded from the active server calendar");
 assert(SYNTHETIC_PRACTICE_SERVICE_NAMES.length>=3);
 assert(!isMyPracticeServerEnabled({}));

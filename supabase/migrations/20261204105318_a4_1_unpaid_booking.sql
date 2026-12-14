@@ -7,7 +7,10 @@
 alter table public.practice_bookings
   add column booking_flow text null,
   add column decision_at timestamptz null,
-  add column decision_by_expert_id uuid null references public.experts(id) on delete restrict,
+  -- Keep a single PostgREST relationship from practice_bookings to experts.
+  -- The decision actor is constrained to the booking's existing expert_id,
+  -- which is already NOT NULL and references public.experts(id).
+  add column decision_by_expert_id uuid null,
   add column decision_idempotency_key text null,
   add column cancellation_idempotency_key text null;
 
@@ -58,11 +61,20 @@ alter table public.practice_bookings
     check (status not in ('requested', 'declined') or booking_flow = 'unpaid_request'),
   add constraint practice_bookings_decision_metadata_check
     check (
-      (decision_at is null and decision_by_expert_id is null and decision_idempotency_key is null)
+      (
+        decision_at is null
+        and decision_by_expert_id is null
+        and decision_idempotency_key is null
+        and not (
+          booking_flow = 'unpaid_request'
+          and status in ('confirmed', 'declined')
+        )
+      )
       or (
         booking_flow = 'unpaid_request'
+        and status in ('confirmed', 'declined')
         and decision_at is not null
-        and decision_by_expert_id is not null
+        and decision_by_expert_id = expert_id
         and decision_idempotency_key is not null
         and length(btrim(decision_idempotency_key)) between 1 and 128
       )
@@ -148,30 +160,9 @@ revoke all on table public.practice_booking_notifications
 grant select, insert, update, delete on table public.practice_booking_notifications
   to service_role;
 
--- Future credit-backed bookings receive an authoritative flow marker when the
--- financial record is created. Existing historical rows remain null.
-create function public.mark_practice_booking_credit_flow()
-returns trigger
-language plpgsql
-security invoker
-set search_path = ''
-as $$
-begin
-  update public.practice_bookings
-     set booking_flow = 'test_credits',
-         updated_at = now()
-   where id = new.booking_id
-     and booking_flow is null;
-  return new;
-end;
-$$;
-
-create trigger practice_booking_credit_flow_marker
-after insert on public.practice_booking_credits
-for each row execute function public.mark_practice_booking_credit_flow();
-
-revoke all on function public.mark_practice_booking_credit_flow()
-  from public, anon, authenticated, service_role;
+-- `test_credits` remains an accepted historical marker so older Test previews
+-- can continue to read their rows. A4.1 neither creates that marker nor
+-- depends on any wallet, payment, credit or commission table.
 
 -- Patient request. The API resolves the canonical owner and validates the
 -- attached service before invoking this service-role-only transaction.

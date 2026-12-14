@@ -156,12 +156,10 @@ assert.equal((await request("listPracticeBookings", health, { organization_id: "
 process.env.MY_PRACTICE_FINANCIAL_MODE = "payments_disabled";
 const disabledCabinet = await request("getPracticePatientCabinet", health);
 assert.equal(disabledCabinet.code, 200);
-assert.equal(disabledCabinet.data.financial_mode, "configuration_error");
+assert.equal(disabledCabinet.data.financial_mode, "payments_disabled");
 assert.equal(disabledCabinet.data.payments_available, false);
 for (const [action, payload] of [
-  ["reservePracticeBooking", { service_id: "correct", day: "2099-01-19", start_time: "10:00", idempotency_key: "blocked" }],
   ["payPracticeBookingCredits", { booking_id: booking.id, expected_price_credits: 20000, cancellation_policy_version: "12h-20-v1" }],
-  ["cancelPracticeBookingPublic", { booking_id: booking.id }],
   ["completePracticeBooking", { booking_id: booking.id, module: "body" }],
 ]) {
   assert.equal((await request(action, health, payload)).code, 409, `${action} is blocked before mutation RPC`);
@@ -181,4 +179,4 @@ assert.equal(revoked.code, 200);
 assert.equal(revoked.data.revoked, 1);
 assert.deepEqual((await request("getPracticePatientCabinet", health)).data.specialists, []);
 tables.patient_assignments[0].status = "active";
-console.log("A3 patient cabinet: paired owners, preserved read paths and fail-closed booking mutations PASS");
+console.log("A3/A4.1 patient cabinet: paired owners, preserved reads, unpaid Test requests, and payment mutations fail closed PASS");

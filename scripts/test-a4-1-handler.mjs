@@ -175,6 +175,8 @@ const decision = await invoke({
   module: "support",
   decision: "confirmed",
   idempotency_key: "decision-key",
+  expert_id: otherDoctor.id,
+  decision_by_expert_id: otherDoctor.id,
 });
 assert.equal(decision.code, 200);
 assert.equal(decision.data.status, "confirmed");
@@ -187,7 +189,7 @@ assert.deepEqual(rpcCalls.at(-1), {
     p_decision: "confirmed",
     p_idempotency_key: "decision-key",
   },
-});
+}, "specialist identity is derived from authenticated server context, not client payload");
 
 const healthDenied = await invoke({
   action: "respondPracticeBookingRequest",

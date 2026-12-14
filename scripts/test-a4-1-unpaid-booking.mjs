@@ -69,11 +69,17 @@ try {
     "20261109130000_my_practice_bookings_a2_corrective.sql",
     "20261109140000_my_practice_bookings_a2_ttl_semantics.sql",
     "20261110022907_my_practice_bookings_a2_hardening.sql",
-    "20261116090231_practice_booking_credit_payments.sql",
-    "20261121083234_a381_scope_booking_availability.sql",
   ]) {
     await db.exec(await migration(file));
   }
+
+  // The active A2 baseline provides payments and commissions. This inert
+  // compatibility sentinel lets the five-table zero-delta assertion include
+  // the retired Test-credit table without restoring its triggers or RPCs.
+  await db.exec(`
+    create table practice_booking_credits(id uuid primary key default gen_random_uuid());
+    insert into practice_booking_credits default values;
+  `);
 
   await db.query("insert into experts values ($1), ($2)", [expert, otherExpert]);
   await db.query("insert into organizations values ($1), ($2)", [organization, otherOrganization]);
@@ -90,8 +96,8 @@ try {
     values ($1, 'anonymous_case', $2, 'support', 5000, 0, 'on_zero')
   `, [wallet, owner]);
 
-  // A historical credit-backed row exists before A4.1. The new migration must
-  // not infer its booking_flow from old data.
+  // A historical row exists before A4.1. The new migration must not infer its
+  // booking_flow from old data.
   const historicalBooking = id(40);
   await db.query(`
     insert into practice_bookings(
@@ -102,38 +108,12 @@ try {
       'confirmed', '2099-01-01 08:00Z', '2099-01-01 09:00Z', 'historical-credit', null
     )
   `, [historicalBooking, expert, organization, service, owner]);
-  await db.query(`
-    insert into practice_booking_credits(booking_id, wallet_id, price_kop, charged_credits)
-    values ($1, $2, 1000, 100)
-  `, [historicalBooking, wallet]);
-
   await db.exec(await migration("20261204105318_a4_1_unpaid_booking.sql"));
 
   assert.equal(
     await value("select booking_flow from practice_bookings where id = $1", [historicalBooking]),
     null,
     "historical bookings remain deliberately unclassified",
-  );
-
-  // New authoritative credit rows mark only their own booking.
-  const futureCreditBooking = id(41);
-  await db.query(`
-    insert into practice_bookings(
-      id, expert_id, organization_id, service_id, owner_type, owner_id, session_id,
-      status, starts_at, ends_at, idempotency_key, expires_at
-    ) values (
-      $1, $2, $3, $4, 'anonymous_case', $5, 'future-credit-session',
-      'confirmed', '2099-01-01 09:00Z', '2099-01-01 10:00Z', 'future-credit', null
-    )
-  `, [futureCreditBooking, expert, organization, service, owner]);
-  await db.query(`
-    insert into practice_booking_credits(booking_id, wallet_id, price_kop, charged_credits)
-    values ($1, $2, 1000, 100)
-  `, [futureCreditBooking, wallet]);
-  assert.equal(
-    await value("select booking_flow from practice_bookings where id = $1", [futureCreditBooking]),
-    "test_credits",
-    "a future credit record supplies an authoritative flow marker",
   );
 
   const financeBefore = await financialSnapshot();
