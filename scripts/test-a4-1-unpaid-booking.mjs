@@ -108,7 +108,7 @@ try {
       'confirmed', '2099-01-01 08:00Z', '2099-01-01 09:00Z', 'historical-credit', null
     )
   `, [historicalBooking, expert, organization, service, owner]);
-  await db.exec(await migration("20261204105318_a4_1_unpaid_booking.sql"));
+  await db.exec(await migration("20261214093705_a4_1_unpaid_booking.sql"));
 
   assert.equal(
     await value("select booking_flow from practice_bookings where id = $1", [historicalBooking]),
